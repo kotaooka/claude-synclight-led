@@ -160,87 +160,122 @@ def render(state, t, cfg):
     return (0, 0, 0)
 
 
+class Daemon:
+    """ループの 1 回分（step）を持つ。LED と SyncLight の操作はテストで差し替えられる。"""
+
+    def __init__(self, device_factory=None, sleep=time.sleep):
+        self.device_factory = device_factory or L.Device
+        self.sleep = sleep
+        self.cfg = C.load_config()
+        self.cfg_time = 0.0
+        self.dev = None
+        self.last_rgb, self.last_send = None, 0.0
+        self.off_since = None
+        self.last_error = ("", 0.0)
+        # 自分（または前に動いていた常駐プログラム）が終了させたSyncLightのパス
+        try:
+            self.killed_path = C.KILLED_MARK.read_text(encoding="utf-8").strip()
+        except OSError:
+            self.killed_path = ""
+        if self.killed_path:
+            log(f"前回終了させたSyncLightを引き継ぎ: {self.killed_path}")
+
+    def render(self, state, t):
+        return render(state, t, self.cfg)
+
+    def step(self, now):
+        """1 回分の処理。次までの待ち秒数を返す。終了してよければ None。"""
+        if now - self.cfg_time > 5:
+            self.cfg, self.cfg_time = C.load_config(), now
+        if self.dev is None:
+            self.dev = self.device_factory(self.cfg["lamps"])
+        sessions = [resolve_interrupt(s) for s in read_sessions(now)]
+        state = overall_state(sessions, now, self.cfg)
+        active = state in ("working", "waiting", "done")
+
+        # ---- SyncLight との共存 ----
+        if self.cfg["takeover"] and active and C.synclight_running():
+            path = C.kill_synclight()
+            self.killed_path = path or self.cfg.get("synclight_exe") or self.killed_path or "?"
+            C.KILLED_MARK.write_text(self.killed_path, encoding="utf-8")
+            if path and path != self.cfg.get("synclight_exe"):
+                self.cfg["synclight_exe"] = path
+                C.save_config({k: v for k, v in self.cfg.items()})
+            log(f"SyncLightを終了: {path}")
+            self.sleep(1.0)
+            self.last_rgb = None
+        if self.killed_path and not active:  # 完了表示が終わったらすぐSyncLightに戻す
+            self.dev.close()
+            ok, info = C.launch_synclight(self.cfg.get("synclight_exe") or self.killed_path)
+            log(f"SyncLightを再起動: {info}" if ok else f"SyncLightを起動できませんでした: {info}")
+            self.killed_path = ""  # 失敗しても何度も試さない
+            C.KILLED_MARK.unlink(missing_ok=True)
+
+        if C.synclight_running():  # SyncLightが動いている間はLEDを譲る
+            self.dev.close()
+            self.last_rgb = None
+        else:
+            rgb = tuple(int(v) for v in self.render(state, now))
+            if rgb != self.last_rgb or now - self.last_send > 3:
+                try:
+                    self.dev.color(rgb)
+                    self.last_rgb, self.last_send = rgb, now
+                except Exception as e:  # 抜けている等。少し待って再試行
+                    log(f"送信失敗: {e}")
+                    self.sleep(2)
+
+        if state == "off" and not self.killed_path:
+            self.off_since = self.off_since or now
+            if now - self.off_since > EXIT_AFTER_OFF:
+                return None
+        else:
+            self.off_since = None
+        return 1 / FPS if state in ("working", "waiting") else 0.25
+
+    def safe_step(self, now):
+        """想定外の例外でも落ちずに記録して続ける（Issue #3）。同じエラーは 1 分に 1 回だけ記録する。"""
+        try:
+            return self.step(now)
+        except Exception as e:
+            msg = f"{type(e).__name__}: {e}"
+            if msg != self.last_error[0] or now - self.last_error[1] > 60:
+                log("想定外のエラー（続行します）: " + traceback.format_exc().strip())
+                self.last_error = (msg, now)
+            return 1.0
+
+    def shutdown(self):
+        """終了時の後片付け。LED を消し、終了させた SyncLight を起動し直す。"""
+        if self.dev and not C.synclight_running():
+            try:
+                self.dev.color((0, 0, 0))
+            except Exception:
+                pass
+            self.dev.close()
+        if self.killed_path:
+            ok, info = C.launch_synclight(self.cfg.get("synclight_exe") or self.killed_path)
+            log(f"SyncLightを再起動: {info}" if ok else f"SyncLightを起動できませんでした: {info}")
+            C.KILLED_MARK.unlink(missing_ok=True)
+
+
 def main():
     mutex = C.acquire_daemon_mutex()
     if mutex is None:
         return 0  # すでに動いている
     C.STOP_FLAG.unlink(missing_ok=True)
     log("start")
-    dev = None
-    last_rgb, last_send = None, 0.0
-    # 自分（または前に動いていた常駐プログラム）が終了させたSyncLightのパス
+    d = Daemon()
     try:
-        killed_path = C.KILLED_MARK.read_text(encoding="utf-8").strip()
-    except OSError:
-        killed_path = ""
-    if killed_path:
-        log(f"前回終了させたSyncLightを引き継ぎ: {killed_path}")
-    off_since = None
-    cfg = C.load_config()
-    cfg_time = 0.0
-
-    while not C.STOP_FLAG.exists():
-        now = time.time()
-        if now - cfg_time > 5:
-            cfg, cfg_time = C.load_config(), now
-        if dev is None:
-            dev = L.Device(cfg["lamps"])
-        sessions = [resolve_interrupt(s) for s in read_sessions(now)]
-        state = overall_state(sessions, now, cfg)
-        active = state in ("working", "waiting", "done")
-
-        # ---- SyncLight との共存 ----
-        if cfg["takeover"] and active and C.synclight_running():
-            path = C.kill_synclight()
-            killed_path = path or cfg.get("synclight_exe") or killed_path or "?"
-            C.KILLED_MARK.write_text(killed_path, encoding="utf-8")
-            if path and path != cfg.get("synclight_exe"):
-                cfg["synclight_exe"] = path
-                C.save_config({k: v for k, v in cfg.items()})
-            log(f"SyncLightを終了: {path}")
-            time.sleep(1.0)
-            last_rgb = None
-        if killed_path and not active:  # 完了表示が終わったらすぐSyncLightに戻す
-            dev.close()
-            ok, info = C.launch_synclight(cfg.get("synclight_exe") or killed_path)
-            log(f"SyncLightを再起動: {info}" if ok else f"SyncLightを起動できませんでした: {info}")
-            killed_path = ""  # 失敗しても何度も試さない
-            C.KILLED_MARK.unlink(missing_ok=True)
-        yielding = C.synclight_running()  # SyncLightが動いている間はLEDを譲る
-
-        if yielding:
-            dev.close()
-            last_rgb = None
-        else:
-            rgb = tuple(int(v) for v in render(state, now, cfg))
-            if rgb != last_rgb or now - last_send > 3:
-                try:
-                    dev.color(rgb)
-                    last_rgb, last_send = rgb, now
-                except Exception as e:  # 抜けている等。少し待って再試行
-                    log(f"送信失敗: {e}")
-                    time.sleep(2)
-
-        if state == "off" and not killed_path:
-            off_since = off_since or now
-            if now - off_since > EXIT_AFTER_OFF:
+        while not C.STOP_FLAG.exists():
+            delay = d.safe_step(time.time())
+            if delay is None:
                 break
-        else:
-            off_since = None
-        time.sleep(1 / FPS if state in ("working", "waiting") else 0.25)
-
-    if dev and not C.synclight_running():
+            time.sleep(delay)
+    finally:
         try:
-            dev.color((0, 0, 0))
-        except Exception:
-            pass
-        dev.close()
-    if killed_path:
-        ok, info = C.launch_synclight(cfg.get("synclight_exe") or killed_path)
-        log(f"SyncLightを再起動: {info}" if ok else f"SyncLightを起動できませんでした: {info}")
-        C.KILLED_MARK.unlink(missing_ok=True)
-    C.STOP_FLAG.unlink(missing_ok=True)
-    log("exit")
+            d.shutdown()
+        finally:
+            C.STOP_FLAG.unlink(missing_ok=True)
+            log("exit")
     return 0
 
 

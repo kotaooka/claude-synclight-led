@@ -50,15 +50,65 @@ NO_WINDOW = 0x08000000
 DETACHED = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
 
 
+def _number(v):
+    """数値か数値の文字列なら float、それ以外は None。"""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str):
+        try:
+            return float(v.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _color(v):
+    """[R, G, B] か "#RRGGBB" を 0〜255 の整数3つに。読めなければ None。"""
+    if isinstance(v, str):
+        s = v.strip().lstrip("#")
+        if len(s) == 6:
+            try:
+                return [int(s[i:i + 2], 16) for i in (0, 2, 4)]
+            except ValueError:
+                return None
+        return None
+    if isinstance(v, (list, tuple)) and len(v) == 3:
+        nums = [_number(x) for x in v]
+        if all(n is not None for n in nums):
+            return [max(0, min(255, int(n))) for n in nums]
+    return None
+
+
 def load_config():
+    """config.json を読み、型の違う値は補正するか既定値に戻す（Issue #3・#5）。"""
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
     try:
-        user = json.loads(CONFIG.read_text(encoding="utf-8"))
-        colors = user.pop("colors", {})
-        cfg.update(user)
-        cfg["colors"].update(colors)
+        user = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
-        pass
+        return cfg
+    if not isinstance(user, dict):
+        return cfg
+    n = _number(user.get("lamps"))
+    if n is not None:
+        cfg["lamps"] = max(1, min(253, int(n)))  # 254 は消灯の区間の終わりに使う
+    if isinstance(user.get("takeover"), bool):
+        cfg["takeover"] = user["takeover"]
+    n = _number(user.get("done_seconds"))
+    if n is not None:
+        cfg["done_seconds"] = max(0.0, n) if n != int(n) else max(0, int(n))
+    if isinstance(user.get("synclight_exe"), str):
+        cfg["synclight_exe"] = user["synclight_exe"]
+    colors = user.get("colors")
+    if isinstance(colors, dict):
+        for k in cfg["colors"]:
+            c = _color(colors.get(k))
+            if c is not None:
+                cfg["colors"][k] = c
+    for k, v in user.items():  # 知らないキー（debug など）はそのまま残す
+        if k not in cfg:
+            cfg[k] = v
     return cfg
 
 
@@ -94,7 +144,9 @@ def read_text_shared(path, limit=1 << 20):
 
 def save_config(cfg):
     HOME.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp = CONFIG.with_name(f"config.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, CONFIG)
 
 
 def daemon_running():
