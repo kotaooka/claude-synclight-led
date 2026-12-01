@@ -4,9 +4,10 @@
   python install.py --takeover    Claude作業中はSyncLightを自動で終了し、終わったら起動し直す
   python install.py --no-takeover 上の自動切り替えをやめる
   python install.py --uninstall   フックを削除して常駐プログラムを止める
-既存の ~/.claude/settings.json は settings.json.bak にバックアップされる。
+最初のインストール前の ~/.claude/settings.json は settings.json.bak に残す（2 回目以降は上書きしない）。
 """
 import json
+import os
 import shutil
 import sys
 import time
@@ -23,15 +24,27 @@ OUR_SCRIPTS = ("claude_hook.py", "synclight_led.py")  # 旧版は synclight_led.
 
 
 def load():
-    if SETTINGS.exists():
-        shutil.copy2(SETTINGS, SETTINGS.with_suffix(".json.bak"))
-        return json.loads(SETTINGS.read_text(encoding="utf-8"))
-    return {}
+    """settings.json を読む。読めなければ何も変えずに終了する（Issue #7）。"""
+    if not SETTINGS.exists():
+        return {}
+    try:
+        data = json.loads(SETTINGS.read_text(encoding="utf-8-sig"))  # BOM 付きでも読む
+    except (OSError, ValueError) as e:
+        sys.exit(f"{SETTINGS} を読めませんでした（何も変更していません）: {e}")
+    if not isinstance(data, dict):
+        sys.exit(f"{SETTINGS} の中身が JSON のオブジェクトではありません（何も変更していません）")
+    return data
 
 
 def save(settings):
+    """最初の設定を .bak に残し（2 回目以降は上書きしない）、一時ファイル経由で書き換える。"""
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    bak = SETTINGS.with_suffix(".json.bak")
+    if SETTINGS.exists() and not bak.exists():
+        shutil.copy2(SETTINGS, bak)
+    tmp = SETTINGS.with_name(SETTINGS.name + ".tmp")
+    tmp.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, SETTINGS)
 
 
 def is_ours(h):
@@ -80,6 +93,7 @@ def stop_daemon():
 
 
 def install(takeover):
+    settings = strip(load())  # 先に読む。読めなければ何も変えずに終わる
     stop_daemon()  # 更新時は古い常駐プログラムを止める
     C.HOME.mkdir(parents=True, exist_ok=True)
     for f in FILES:
@@ -89,8 +103,9 @@ def install(takeover):
         cfg["takeover"] = takeover
     C.save_config(cfg)
 
-    settings = strip(load())
     hooks = settings.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        sys.exit(f"{SETTINGS} の hooks がオブジェクトではありません（フックは登録していません）")
     cmd = f'"{Path(sys.executable).as_posix()}" -I "{(C.HOME / "claude_hook.py").as_posix()}"'
     for ev in EVENTS:
         group = {"hooks": [{"type": "command", "command": cmd, "timeout": 5}]}

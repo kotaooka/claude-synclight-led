@@ -58,5 +58,41 @@ class StripTest(InstallerTestCase):
         self.assertEqual(I.strip({"hooks": []}), {"hooks": []})
 
 
+class InstallTest(InstallerTestCase):
+    """#7 最初のバックアップを残す・BOM 付きでも読める・読めなければ何も変えない。"""
+
+    def test_first_backup_is_kept_across_installs(self):
+        original = {"theme": "dark", "hooks": {"Stop": [{"hooks": [hook("my-hook")]}]}}
+        self.write(original)
+        I.install(None)
+        I.install(None)
+        I.uninstall()
+        backup = json.loads(self.settings.with_suffix(".json.bak").read_text(encoding="utf-8"))
+        self.assertEqual(backup, original)
+        self.assertEqual(self.read(), original)  # アンインストールで元に戻る
+
+    def test_install_registers_each_event_once(self):
+        self.write({})
+        I.install(True)
+        I.install(None)
+        hooks = self.read()["hooks"]
+        self.assertEqual(set(hooks), set(I.EVENTS))
+        for ev in I.EVENTS:
+            self.assertEqual(len(hooks[ev]), 1, ev)
+        self.assertTrue(C.load_config()["takeover"])
+
+    def test_bom_settings_are_readable(self):
+        self.write({"theme": "dark"}, bom=True)
+        I.install(None)
+        self.assertEqual(self.read()["theme"], "dark")
+
+    def test_unreadable_settings_change_nothing(self):
+        self.settings.write_text("{broken", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            I.install(None)
+        self.assertEqual(self.settings.read_text(encoding="utf-8"), "{broken")
+        self.assertFalse((C.HOME / "claude_hook.py").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

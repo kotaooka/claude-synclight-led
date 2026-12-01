@@ -33,7 +33,7 @@ cd claude-synclight-led
 python install.py --takeover
 ```
 
-- ファイルは `~/.claude/synclight/` にコピーされ、`~/.claude/settings.json` にフックが追加されます（元のファイルは `settings.json.bak` に保存）。
+- ファイルは `~/.claude/synclight/` にコピーされ、`~/.claude/settings.json` にフックが追加されます（最初のインストール前の設定は `settings.json.bak` に残り、2 回目以降は上書きしません）。
 - フックはインストールに使った Python のフルパスで登録されるので、`python` コマンドが PATH にない環境でも動きます。
 - このPCで動くすべての Claude Code セッション（CLI・デスクトップアプリの Code タブ・IDE 拡張）に適用されます。新しく開いたセッションから有効になります。
 - クラウドで動くセッション（claude.ai/code のクラウド環境など）は、このPCのUSBに届かないため対象外です。
