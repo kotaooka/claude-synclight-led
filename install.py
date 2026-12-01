@@ -19,7 +19,7 @@ import slcommon as C  # noqa: E402
 SETTINGS = Path.home() / ".claude" / "settings.json"
 FILES = ["synclight_led.py", "slcommon.py", "synclight_daemon.py", "claude_hook.py"]
 EVENTS = ["SessionStart", "UserPromptSubmit", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SessionEnd"]
-MARK = "synclight"  # 旧バージョン(synclight_led.py直接呼び出し)のフックも消す
+OUR_SCRIPTS = ("claude_hook.py", "synclight_led.py")  # 旧版は synclight_led.py を直接呼んでいた
 
 
 def load():
@@ -34,13 +34,34 @@ def save(settings):
     SETTINGS.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def is_ours(h):
+    """このツールが登録したフックか。コマンドが synclight フォルダか hooks フォルダの、
+    このツールのスクリプトを呼んでいるものだけ（Issue #6）。"""
+    if not isinstance(h, dict):
+        return False
+    cmd = str(h.get("command", "")).replace("\\", "/").lower()
+    return any(f"/synclight/{s}" in cmd or f"/hooks/{s}" in cmd for s in OUR_SCRIPTS)
+
+
 def strip(settings):
-    hooks = settings.get("hooks", {})
+    """このツールのフックだけを、フックの単位で取り除く。想定外の形のエントリーは触らない。"""
+    hooks = settings.get("hooks")
+    if not isinstance(hooks, dict):
+        return settings
     for ev in list(hooks):
-        groups = [g for g in hooks[ev]
-                  if not any(MARK in h.get("command", "") for h in g.get("hooks", []))]
-        if groups:
-            hooks[ev] = groups
+        groups = hooks[ev]
+        if not isinstance(groups, list):
+            continue
+        kept = []
+        for g in groups:
+            if isinstance(g, dict) and isinstance(g.get("hooks"), list) and any(map(is_ours, g["hooks"])):
+                rest = [h for h in g["hooks"] if not is_ours(h)]
+                if rest:
+                    kept.append(dict(g, hooks=rest))
+            else:
+                kept.append(g)
+        if kept:
+            hooks[ev] = kept
         else:
             del hooks[ev]
     if not hooks:
