@@ -19,14 +19,14 @@ With several sessions running, the strip shows the highest-priority state: **wai
 ## How it works
 
 ```mermaid
-flowchart LR
-    CC["Claude Code<br>(sessions on this PC)"] -- "hooks" --> H["claude_hook.py<br>only writes state"]
+flowchart TB
+    CC["Claude Code<br>(sessions on this PC)"] -->|hooks| H["claude_hook.py<br>only writes state"]
     H --> S[("sessions/*.json<br>state per session")]
-    H -. "starts it if not running" .-> D
+    H -.->|starts if needed| D
     S --> D["synclight_daemon.py<br>daemon"]
-    T[("transcript<br>detects Esc interrupts")] --> D
-    D -- "sends colors over USB HID" --> L["LED strip"]
-    D -. "quits while working, relaunches after (takeover)" .-> SL["SyncLight app"]
+    T[("transcript")] -->|Esc interrupts| D
+    D -->|USB HID| L["LED strip"]
+    D -.->|takeover: quit while working, relaunch after| SL["SyncLight app"]
 ```
 
 - **Hook** (`claude_hook.py`): only writes each session's state to a file, so it is fast (~0.1 s per call).

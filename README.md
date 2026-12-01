@@ -19,14 +19,14 @@
 ## しくみ
 
 ```mermaid
-flowchart LR
-    CC["Claude Code<br>（このPCのセッション）"] -- "フック" --> H["claude_hook.py<br>状態を書くだけ"]
+flowchart TB
+    CC["Claude Code<br>（このPCのセッション）"] -->|フック| H["claude_hook.py<br>状態を書くだけ"]
     H --> S[("sessions/*.json<br>セッションごとの状態")]
-    H -. "動いていなければ起動" .-> D
+    H -.->|いなければ起動| D
     S --> D["synclight_daemon.py<br>常駐プログラム"]
-    T[("会話の記録<br>Esc の中断の判定")] --> D
-    D -- "USB HID で色を送る" --> L["LED テープ"]
-    D -. "作業中は終了、終わったら起動し直す（takeover）" .-> SL["SyncLight アプリ"]
+    T[("会話の記録")] -->|Esc の中断| D
+    D -->|USB HID| L["LED テープ"]
+    D -.->|takeover：作業中は終了・あとで起動| SL["SyncLight アプリ"]
 ```
 
 - **フック**（`claude_hook.py`）：セッションごとの状態をファイルに書くだけなので軽量です（1回あたり約0.1秒）。

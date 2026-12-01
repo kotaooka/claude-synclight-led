@@ -81,11 +81,11 @@ def panel(i, kind, color, label, sub):
         screen = screen_waiting(mx, my, color)
     else:
         screen = screen_done(mx, my, color)
-    text = (f'<text x="{ox + PANEL / 2}" y="290" text-anchor="middle" font-family="{FONT}" font-size="22" '
+    text = (f'<text x="{ox + PANEL / 2}" y="282" text-anchor="middle" font-family="{FONT}" font-size="30" '
             f'font-weight="600" fill="#eef1f5">{label}</text>'
-            f'<text x="{ox + PANEL / 2}" y="318" text-anchor="middle" font-family="{FONT}" font-size="15" '
+            f'<text x="{ox + PANEL / 2}" y="316" text-anchor="middle" font-family="{FONT}" font-size="21" '
             f'fill="#9aa3b2">{sub}</text>'
-            f'<circle cx="{ox + PANEL / 2}" cy="338" r="4" fill="{color}"/>')
+            f'<circle cx="{ox + PANEL / 2}" cy="340" r="5" fill="{color}"/>')
     return glow + stand + monitor + screen + text
 
 
