@@ -190,6 +190,9 @@ class Daemon:
             self.cfg, self.cfg_time = C.load_config(), now
         if self.dev is None:
             self.dev = self.device_factory(self.cfg["lamps"])
+        elif self.dev.lamps != self.cfg["lamps"]:  # 設定の灯数の変更を反映する（Issue #5）
+            self.dev.lamps = self.cfg["lamps"]
+            self.last_rgb = None
         sessions = [resolve_interrupt(s) for s in read_sessions(now)]
         state = overall_state(sessions, now, self.cfg)
         active = state in ("working", "waiting", "done")

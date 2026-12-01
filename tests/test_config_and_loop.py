@@ -136,5 +136,24 @@ class KillFailureTest(TempHomeTestCase):
         self.assertFalse(C.KILLED_MARK.exists())
 
 
+class LampsTest(TempHomeTestCase):
+    """#5 灯数の変更が反映され、範囲外の値は補正されること。"""
+
+    def test_lamps_out_of_range_are_clamped(self):
+        for raw, want in ((300, 253), (30.7, 30), ("12", 12), (0, 1), (-4, 1)):
+            C.CONFIG.write_text(json.dumps({"lamps": raw}), encoding="utf-8")
+            self.assertEqual(C.load_config()["lamps"], want, raw)
+
+    def test_lamps_change_applies_on_reload(self):
+        d, w = make_daemon(self)
+        H.write_state(C.SESSIONS / "a.json", "working")
+        now = time.time()
+        d.safe_step(now)
+        self.assertEqual(d.dev.lamps, 54)
+        C.CONFIG.write_text(json.dumps({"lamps": 30}), encoding="utf-8")
+        d.safe_step(now + 6)  # 5 秒ごとに設定を読み直す
+        self.assertEqual(d.dev.lamps, 30)
+
+
 if __name__ == "__main__":
     unittest.main()
