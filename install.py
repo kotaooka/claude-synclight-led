@@ -23,6 +23,15 @@ EVENTS = ["SessionStart", "UserPromptSubmit", "PostToolUse", "PermissionRequest"
 OUR_SCRIPTS = ("claude_hook.py", "synclight_led.py")  # 旧版は synclight_led.py を直接呼んでいた
 
 
+def say(msg):
+    """表示する。コンソールが日本語に対応していなくても落ちない（Issue #15）。"""
+    try:
+        print(msg)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(msg.encode(enc, "replace").decode(enc))
+
+
 def load():
     """settings.json を読む。読めなければ何も変えずに終了する（Issue #7）。"""
     if not SETTINGS.exists():
@@ -113,15 +122,15 @@ def install(takeover):
             group = {"matcher": "*", **group}
         hooks.setdefault(ev, []).append(group)
     save(settings)
-    print(f"インストールしました: {C.HOME}")
-    print(f"フックを登録しました: {SETTINGS}")
-    print(f"設定ファイル: {C.CONFIG}（takeover = {cfg['takeover']}）")
+    say(f"インストールしました: {C.HOME}")
+    say(f"フックを登録しました: {SETTINGS}")
+    say(f"設定ファイル: {C.CONFIG}（takeover = {cfg['takeover']}）")
 
 
 def uninstall():
     save(strip(load()))
     stop_daemon()
-    print(f"フックを削除し、常駐プログラムを止めました（{C.HOME} は残しています）")
+    say(f"フックを削除し、常駐プログラムを止めました（{C.HOME} は残しています）")
 
 
 if __name__ == "__main__":

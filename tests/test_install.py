@@ -1,5 +1,7 @@
-"""#6・#7 インストーラーが利用者の settings.json を壊さないこと。"""
+"""#6・#7・#15 インストーラーが利用者の settings.json を壊さず、最後まで動くこと。"""
+import io
 import json
+import sys
 import unittest
 
 from helpers import C, TempHomeTestCase
@@ -92,6 +94,23 @@ class InstallTest(InstallerTestCase):
             I.install(None)
         self.assertEqual(self.settings.read_text(encoding="utf-8"), "{broken")
         self.assertFalse((C.HOME / "claude_hook.py").exists())
+
+
+class ConsoleEncodingTest(InstallerTestCase):
+    """#15 日本語に対応していないコンソールでも最後まで動く。"""
+
+    def test_install_and_uninstall_on_cp1252_console(self):
+        buf = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        old = sys.stdout
+        sys.stdout = buf
+        try:
+            self.write({})
+            I.install(None)
+            I.uninstall()
+        finally:
+            sys.stdout = old
+        buf.seek(0)
+        self.assertTrue(buf.read())  # 何かしら表示されている
 
 
 if __name__ == "__main__":
