@@ -255,6 +255,18 @@ class Daemon:
                 self.last_error = (msg, now)
             return 1.0
 
+    def confirm_exit(self, now):
+        """終了してよいか最後に確かめる。終了を決めた直後に来たセッションがあれば取りやめる（Issue #9）。
+
+        終了するまでは多重起動防止のミューテックスを持っているので、その間に来たフックは
+        常駐プログラムを起動しない。ここで読み直せば、そのセッションを取りこぼさない。
+        """
+        if read_sessions(now):
+            self.off_since = None
+            log("終了の直前に新しいセッションが来たので続けます")
+            return False
+        return True
+
     def shutdown(self):
         """終了時の後片付け。LED を消し、終了させた SyncLight を起動し直す。"""
         if self.dev and not C.synclight_running():
@@ -280,7 +292,9 @@ def main():
         while not C.STOP_FLAG.exists():
             delay = d.safe_step(time.time())
             if delay is None:
-                break
+                if d.confirm_exit(time.time()):
+                    break
+                delay = 0.25
             time.sleep(delay)
     finally:
         try:

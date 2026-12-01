@@ -155,5 +155,19 @@ class LampsTest(TempHomeTestCase):
         self.assertEqual(d.dev.lamps, 30)
 
 
+class ExitRaceTest(TempHomeTestCase):
+    """#9 終了を決めた直後に来たセッションがあれば、終了を取りやめること。"""
+
+    def test_exit_after_off_period_unless_a_session_arrives(self):
+        d, w = make_daemon(self)
+        now = time.time()
+        self.assertIsNotNone(d.safe_step(now))
+        self.assertIsNone(d.safe_step(now + D.EXIT_AFTER_OFF + 1))  # 終了してよい
+        self.assertTrue(d.confirm_exit(now + D.EXIT_AFTER_OFF + 1))
+        H.write_state(C.SESSIONS / "new.json", "idle")             # その瞬間に新しいセッション
+        self.assertFalse(d.confirm_exit(now + D.EXIT_AFTER_OFF + 2))
+        self.assertIsNotNone(d.safe_step(now + D.EXIT_AFTER_OFF + 3))  # 続けて表示する
+
+
 if __name__ == "__main__":
     unittest.main()
