@@ -8,7 +8,7 @@ Show the status of [Claude Code](https://claude.com/claude-code) on a Robobloq [
 |---|---|
 | Working (prompt sent / tools running) | 🟠 Orange, slowly breathing |
 | Waiting for permission | 🟡 Blinking yellow |
-| Response finished | 🟢 Green (for 3 minutes) |
+| Response finished (also when interrupted with Esc) | 🟢 Green (for 3 minutes) |
 | Idle (session open) | 🔵 Dim blue |
 | No sessions | Off |
 
