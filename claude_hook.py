@@ -1,6 +1,5 @@
 """Claude Code のフックから呼ばれる。セッションの状態をファイルに書き、
 常駐プログラムが動いていなければ起動する。USBには触らないので軽い。"""
-import base64
 import json
 import os
 import subprocess
@@ -53,24 +52,37 @@ def write_state(path, state, extra=None):
             time.sleep(0.02)
 
 
+CMD_ENV = "CLAUDE_SYNCLIGHT_DAEMON_CMD"
+
+
+def daemon_launch(cmdline):
+    """常駐プログラムを WMI 経由で起動する PowerShell の引数と環境変数を返す。
+
+    フックは Claude Code の「ジョブ」の中で動いており、普通に起動した子プロセスは
+    Claude のプロセスが終わると道連れで強制終了される（ジョブからの離脱も禁止されている）。
+    WMI 経由で起動すると、ジョブの外・同じユーザー・同じデスクトップで動く。
+    パスはスクリプトに埋め込まず環境変数で渡す。PowerShell は ’ ‘ なども引用符として
+    扱うため、文字列に埋め込むと壊れることがある（Issue #8）。
+    """
+    script = ("Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
+              "-Arguments @{CommandLine=$env:" + CMD_ENV + "} | Out-Null")
+    env = dict(os.environ)
+    env[CMD_ENV] = cmdline
+    return ["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env
+
+
 def ensure_daemon():
     if C.daemon_running():
         return
     exe = Path(sys.executable)
     pyw = exe.with_name("pythonw.exe")
     cmdline = f'"{pyw if pyw.exists() else exe}" -I "{Path(__file__).with_name("synclight_daemon.py")}"'
-    # フックはClaude Codeの「ジョブ」の中で動いており、普通に起動した子プロセスは
-    # Claudeのプロセスが終わると道連れで強制終了される（ジョブからの離脱も禁止されている）。
-    # WMI経由で起動すると、ジョブの外・同じユーザー・同じデスクトップで動く。
-    ps = ("Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
-          "-Arguments @{CommandLine='" + cmdline.replace("'", "''") + "'} | Out-Null")
-    enc = base64.b64encode(ps.encode("utf-16-le")).decode()
+    args, env = daemon_launch(cmdline)
     popen = dict(close_fds=True, stdin=subprocess.DEVNULL,
                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         # PowerShellは DETACHED_PROCESS だと何もせず終了するので、CREATE_NO_WINDOW で起動する
-        subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc],
-                         creationflags=C.NO_WINDOW | 0x200, **popen)
+        subprocess.Popen(args, env=env, creationflags=C.NO_WINDOW | 0x200, **popen)
     except OSError:  # PowerShellがない環境では従来どおり（Claude終了時に一緒に止まる）
         subprocess.Popen(cmdline, creationflags=C.DETACHED, **popen)
 
