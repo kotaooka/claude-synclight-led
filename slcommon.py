@@ -6,12 +6,18 @@ import os
 import subprocess
 from pathlib import Path
 
-HOME = Path(os.environ.get("CLAUDE_SYNCLIGHT_HOME", Path.home() / ".claude" / "synclight"))
-SESSIONS = HOME / "sessions"
-CONFIG = HOME / "config.json"
-STOP_FLAG = HOME / "stop"
-LOG = HOME / "daemon.log"
-KILLED_MARK = HOME / "synclight_killed"  # 常駐プログラムがSyncLightを終了させた印（中身はパス）
+def set_home(path):
+    """設定・状態ファイルの置き場所を決める（テストでは一時フォルダに差し替える）。"""
+    global HOME, SESSIONS, CONFIG, STOP_FLAG, LOG, KILLED_MARK
+    HOME = Path(path)
+    SESSIONS = HOME / "sessions"
+    CONFIG = HOME / "config.json"
+    STOP_FLAG = HOME / "stop"
+    LOG = HOME / "daemon.log"
+    KILLED_MARK = HOME / "synclight_killed"  # 常駐プログラムがSyncLightを終了させた印（中身はパス）
+
+
+set_home(os.environ.get("CLAUDE_SYNCLIGHT_HOME", Path.home() / ".claude" / "synclight"))
 MUTEX_NAME = "Local\\ClaudeSyncLightDaemon"
 SYNCLIGHT_EXE_NAME = "SyncLight.exe"
 
