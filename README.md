@@ -4,6 +4,8 @@
 
 [Claude Code](https://claude.com/claude-code) の動作状況を、Robobloq の [**SyncLight**](https://quiklight.robobloq.com/sync-lights) 対応 LED テープ（モニター背面ライトなど）に表示します。
 
+<p align="center"><img src="docs/led-states.ja.svg" width="720" alt="モニターの背面ライトが、作業中はオレンジにゆっくり明滅し、許可待ちは黄色に点滅し、完了すると緑に 3 分間点灯する様子のイラスト"></p>
+
 | Claude Code の状態 | LED |
 |---|---|
 | 作業中（プロンプト送信・ツール実行） | 🟠 オレンジがゆっくり明滅 |
@@ -15,6 +17,17 @@
 複数のセッションを同時に動かしているときは **許可待ち ＞ 作業中 ＞ 完了 ＞ 待機** の優先順で表示するので、どれかが許可を待っていれば見逃しません。
 
 ## しくみ
+
+```mermaid
+flowchart LR
+    CC["Claude Code<br>（このPCのセッション）"] -- "フック" --> H["claude_hook.py<br>状態を書くだけ"]
+    H --> S[("sessions/*.json<br>セッションごとの状態")]
+    H -. "動いていなければ起動" .-> D
+    S --> D["synclight_daemon.py<br>常駐プログラム"]
+    T[("会話の記録<br>Esc の中断の判定")] --> D
+    D -- "USB HID で色を送る" --> L["LED テープ"]
+    D -. "作業中は終了、終わったら起動し直す（takeover）" .-> SL["SyncLight アプリ"]
+```
 
 - **フック**（`claude_hook.py`）：セッションごとの状態をファイルに書くだけなので軽量です（1回あたり約0.1秒）。
 - **常駐プログラム**（`synclight_daemon.py`）：全セッションの状態をまとめて LED を描画します。必要なときにフックから自動で起動し、セッションがなくなると自動で終了します。
@@ -81,7 +94,7 @@ python examples/rainbow.py          # 虹のデモ
 python -m unittest discover -s tests
 ```
 
-テストは LED・実際の設定ファイル・SyncLight に触りません。GitHub Actions で、PR ごとに Windows（Python 3.8 と最新版）のテストと、秘密情報の漏れの検査が走ります。
+テストは LED・実際の設定ファイル・SyncLight に触りません。冒頭のイラストは `python docs/make_figures.py` で作り直せます（色は既定の設定と同じ）。GitHub Actions で、PR ごとに Windows（Python 3.8 と最新版）のテストと、秘密情報の漏れの検査が走ります。
 
 ## プロトコル
 
