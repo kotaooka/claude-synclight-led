@@ -172,6 +172,7 @@ class Daemon:
         self.last_rgb, self.last_send = None, 0.0
         self.off_since = None
         self.last_error = ("", 0.0)
+        self.kill_failed = False
         # 自分（または前に動いていた常駐プログラム）が終了させたSyncLightのパス
         try:
             self.killed_path = C.KILLED_MARK.read_text(encoding="utf-8").strip()
@@ -194,15 +195,23 @@ class Daemon:
         active = state in ("working", "waiting", "done")
 
         # ---- SyncLight との共存 ----
-        if self.cfg["takeover"] and active and C.synclight_running():
+        running = C.synclight_running()
+        if not running:
+            self.kill_failed = False  # 次に起動されたら、また終了を試してよい
+        if self.cfg["takeover"] and active and running and not self.kill_failed:
             path = C.kill_synclight()
-            self.killed_path = path or self.cfg.get("synclight_exe") or self.killed_path or "?"
-            C.KILLED_MARK.write_text(self.killed_path, encoding="utf-8")
-            if path and path != self.cfg.get("synclight_exe"):
-                self.cfg["synclight_exe"] = path
-                C.save_config({k: v for k, v in self.cfg.items()})
-            log(f"SyncLightを終了: {path}")
             self.sleep(1.0)
+            if C.synclight_running():
+                # 管理者として実行されている等で終了できない。何度も試さずに譲る（Issue #4）
+                self.kill_failed = True
+                log(f"SyncLightを終了できませんでした（動いている間はLEDを譲ります）: {path}")
+            else:
+                self.killed_path = path or self.cfg.get("synclight_exe") or self.killed_path or "?"
+                C.KILLED_MARK.write_text(self.killed_path, encoding="utf-8")
+                if path and path != self.cfg.get("synclight_exe"):
+                    self.cfg["synclight_exe"] = path
+                    C.save_config({k: v for k, v in self.cfg.items()})
+                log(f"SyncLightを終了: {path}")
             self.last_rgb = None
         if self.killed_path and not active:  # 完了表示が終わったらすぐSyncLightに戻す
             self.dev.close()

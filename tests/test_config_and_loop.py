@@ -92,5 +92,49 @@ class LoopGuardTest(TempHomeTestCase):
         self.assertEqual((r, b), (0, 0))
 
 
+class StubbornSyncLight(FakeWorld):
+    """管理者として実行されていて、終了させられない SyncLight。"""
+
+    def kill(self):
+        self.kills += 1
+        return r"C:\SyncLight\SyncLight.exe"  # running は True のまま
+
+
+class KillFailureTest(TempHomeTestCase):
+    """#4 SyncLight を終了できないとき、何度も試さずに譲ること。"""
+
+    def test_kill_failure_is_tried_once_and_yields(self):
+        C.CONFIG.write_text(json.dumps({"takeover": True}), encoding="utf-8")
+        w = StubbornSyncLight(running=True)
+        w.install(self)
+        d = D.Daemon(device_factory=FakeDevice, sleep=lambda s: None)
+        H.write_state(C.SESSIONS / "a.json", "working")
+        now = time.time()
+        for i in range(10):
+            d.safe_step(now + i * 0.1)
+        self.assertEqual(w.kills, 1)
+        self.assertFalse(C.KILLED_MARK.exists())
+        self.assertEqual(d.dev.colors, [])  # LED は SyncLight に譲る
+        log = C.LOG.read_text(encoding="utf-8")
+        self.assertEqual(log.count("終了できませんでした"), 1)
+        # 作業が終わっても、終了させていない SyncLight は起動しない
+        H.write_state(C.SESSIONS / "a.json", "idle")
+        d.safe_step(now + 5)
+        self.assertEqual(w.launches, [])
+
+    def test_kill_success_still_works(self):
+        C.CONFIG.write_text(json.dumps({"takeover": True}), encoding="utf-8")
+        d, w = make_daemon(self, running=True)
+        H.write_state(C.SESSIONS / "a.json", "working")
+        now = time.time()
+        d.safe_step(now)
+        self.assertEqual(w.kills, 1)
+        self.assertTrue(C.KILLED_MARK.exists())
+        H.write_state(C.SESSIONS / "a.json", "idle")
+        d.safe_step(now + 1)
+        self.assertEqual(len(w.launches), 1)
+        self.assertFalse(C.KILLED_MARK.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
