@@ -7,6 +7,7 @@
 """
 import json
 import math
+import os
 import sys
 import time
 import traceback
@@ -65,6 +66,70 @@ def _num(v, default):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else default
 
 
+INTERRUPT_MARK = "[Request interrupted by user"
+TAIL_BYTES = 256 * 1024
+_interrupt_cache = {}
+
+
+def interrupted_at(transcript, since):
+    """会話の記録の最後の発言が Esc による中断の印なら、記録の更新時刻を返す（Issue #2）。
+
+    Esc で中断しても Stop フックは呼ばれないため、記録から判断する。
+    記録が since（フックが最後に書いた時刻）より古ければ中断とは見なさない。
+    """
+    if not transcript:
+        return None
+    try:
+        st = os.stat(transcript)
+    except OSError:
+        return None
+    if st.st_mtime < since:
+        return None
+    key = (transcript, st.st_mtime, st.st_size)
+    if key in _interrupt_cache:
+        return _interrupt_cache[key]
+    result = None
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(max(0, st.st_size - TAIL_BYTES))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        lines = []
+    for line in reversed(lines):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict) or e.get("type") not in ("user", "assistant"):
+            continue  # 管理用の行は飛ばす
+        content = (e.get("message") or {}).get("content")
+        if e.get("type") == "user":
+            if isinstance(content, str):
+                text = content
+            elif isinstance(content, list) and content and isinstance(content[0], dict) \
+                    and content[0].get("type") == "text":
+                text = str(content[0].get("text", ""))
+            else:
+                text = ""
+            if text.startswith(INTERRUPT_MARK):
+                result = st.st_mtime
+        break  # 最後の発言だけを見る
+    if len(_interrupt_cache) > 64:
+        _interrupt_cache.clear()
+    _interrupt_cache[key] = result
+    return result
+
+
+def resolve_interrupt(s):
+    """中断された作業中・許可待ちのセッションを「完了」として扱った写しを返す。"""
+    if s.get("state") not in ("working", "waiting"):
+        return s
+    t = interrupted_at(s.get("transcript"), since=_num(s.get("ts"), 0))
+    if t is None:
+        return s
+    return dict(s, state="done", ts=t)
+
+
 _reader = SessionReader()
 
 
@@ -120,7 +185,8 @@ def main():
             cfg, cfg_time = C.load_config(), now
         if dev is None:
             dev = L.Device(cfg["lamps"])
-        state = overall_state(read_sessions(now), now, cfg)
+        sessions = [resolve_interrupt(s) for s in read_sessions(now)]
+        state = overall_state(sessions, now, cfg)
         active = state in ("working", "waiting", "done")
 
         # ---- SyncLight との共存 ----

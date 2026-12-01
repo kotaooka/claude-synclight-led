@@ -94,7 +94,8 @@ def main():
     state = state_for(event, data)
     if state is None:
         return
-    write_state(path, state)
+    extra = {"transcript": data["transcript_path"]} if data.get("transcript_path") else None
+    write_state(path, state, extra)  # 会話の記録の場所は Esc の中断の判定に使う（Issue #2）
     ensure_daemon()
 
     if event == "SessionStart" and not C.load_config()["takeover"] and C.synclight_running():
