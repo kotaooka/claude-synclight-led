@@ -62,6 +62,36 @@ def load_config():
     return cfg
 
 
+k32.CreateFileW.restype = wt.HANDLE
+k32.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.HANDLE]
+k32.ReadFile.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.c_void_p]
+INVALID_HANDLE = wt.HANDLE(-1).value
+
+
+def read_text_shared(path, limit=1 << 20):
+    """ほかのプロセスが読んでいる最中でも置き換え・削除できるように開いて読む。
+
+    Python の open() は削除の共有を許さないため、読んでいる間にフックの
+    os.replace が PermissionError になる（Issue #1）。
+    """
+    h = k32.CreateFileW(str(path), 0x80000000, 0x7, None, 3, 0x80, None)  # GENERIC_READ, 共有 RWD, OPEN_EXISTING
+    if h == INVALID_HANDLE or h is None:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        chunks, total = [], 0
+        buf = ctypes.create_string_buffer(65536)
+        while total < limit:
+            n = wt.DWORD()
+            if not k32.ReadFile(h, buf, len(buf), ctypes.byref(n), None):
+                raise ctypes.WinError(ctypes.get_last_error())
+            if n.value == 0:
+                break
+            chunks.append(buf.raw[:n.value]); total += n.value
+        return b"".join(chunks).decode("utf-8-sig")
+    finally:
+        k32.CloseHandle(h)
+
+
 def save_config(cfg):
     HOME.mkdir(parents=True, exist_ok=True)
     CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

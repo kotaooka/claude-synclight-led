@@ -30,6 +30,29 @@ def state_for(event, data):
     return None
 
 
+def write_state(path, state, extra=None):
+    """状態ファイルをその場で書き換える。
+
+    一時ファイルからの os.replace は、常駐プログラムが読んでいる最中だと
+    Windows に拒否される（Issue #1）。常駐プログラムは削除・書き込みを共有して
+    開くので、その場での書き換えなら読んでいる最中でも通る。書きかけを読まれても、
+    常駐プログラムは壊れた内容を捨てて直前の値を使う。
+    """
+    data = {"state": state, "ts": time.time()}
+    if extra:
+        data.update(extra)
+    text = json.dumps(data)
+    for attempt in range(50):  # ほかのプログラム（ウイルス対策など）が掴んでいたら最大で約1秒待つ
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            return
+        except PermissionError:
+            if attempt == 49:
+                raise
+            time.sleep(0.02)
+
+
 def ensure_daemon():
     if C.daemon_running():
         return
@@ -71,9 +94,7 @@ def main():
     state = state_for(event, data)
     if state is None:
         return
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps({"state": state, "ts": time.time()}), encoding="utf-8")
-    os.replace(tmp, path)
+    write_state(path, state)
     ensure_daemon()
 
     if event == "SessionStart" and not C.load_config()["takeover"] and C.synclight_running():

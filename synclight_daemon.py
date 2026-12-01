@@ -31,18 +31,45 @@ def log(msg):
         pass
 
 
+class SessionReader:
+    """セッションの状態ファイルを読む。一時的に読めないファイルは直前の値を使う。"""
+
+    def __init__(self):
+        self.cache = {}
+
+    def read(self, now):
+        out, seen = [], set()
+        for p in C.SESSIONS.glob("*.json"):
+            seen.add(p.name)
+            try:
+                s = json.loads(C.read_text_shared(p))
+                if not isinstance(s, dict) or "state" not in s:
+                    raise ValueError("bad session")
+                self.cache[p.name] = s
+            except (OSError, ValueError):
+                s = self.cache.get(p.name)
+                if s is None:
+                    continue
+            if now - _num(s.get("ts"), 0) > STALE_SESSION:
+                p.unlink(missing_ok=True)
+                self.cache.pop(p.name, None)
+                continue
+            out.append(s)
+        for name in list(self.cache):
+            if name not in seen:
+                del self.cache[name]
+        return out
+
+
+def _num(v, default):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else default
+
+
+_reader = SessionReader()
+
+
 def read_sessions(now):
-    out = []
-    for p in C.SESSIONS.glob("*.json"):
-        try:
-            s = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if now - s.get("ts", 0) > STALE_SESSION:
-            p.unlink(missing_ok=True)
-            continue
-        out.append(s)
-    return out
+    return _reader.read(now)
 
 
 def overall_state(sessions, now, cfg):
