@@ -31,6 +31,9 @@ def state_for(event, data):
     return None
 
 
+STATE_FILE_SIZE = 4096
+
+
 def write_state(path, state, extra=None):
     """状態ファイルをその場で書き換える。
 
@@ -43,6 +46,9 @@ def write_state(path, state, extra=None):
     if extra:
         data.update(extra)
     text = json.dumps(data)
+    # 常に同じ長さで書く。同じセッションのフックが同時に書いても、短い中身のうしろに
+    # 長い中身の残りが付いて壊れることがない（末尾の空白は json が読み飛ばす）
+    text = text.ljust(max(STATE_FILE_SIZE, len(text)))
     for attempt in range(50):  # ほかのプログラム（ウイルス対策など）が掴んでいたら最大で約1秒待つ
         try:
             with open(path, "w", encoding="utf-8") as f:

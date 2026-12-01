@@ -45,5 +45,31 @@ class ConcurrentWriteTest(TempHomeTestCase):
         self.assertEqual([s["state"] for s in reader.read(now)], ["working"])
 
 
+class FixedSizeWriteTest(TempHomeTestCase):
+    """同じセッションのフックが同時に書いても、書き残しのゴミが残らないこと。
+
+    その場での書き換えは「切り詰め → 書き込み」なので、長さの違う中身が交互に書かれると
+    短い中身のうしろに長い中身の残りが付くことがある。常に同じ長さで書けば起きない。
+    """
+
+    def test_every_write_has_the_same_length(self):
+        path = C.SESSIONS / "s1.json"
+        sizes = set()
+        for state, extra in (("working", None), ("done", {"transcript": "C:/x/" + "y" * 300 + ".jsonl"}),
+                             ("idle", None), ("waiting", {"transcript": ""})):
+            H.write_state(path, state, extra)
+            sizes.add(path.stat().st_size)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["state"], state)
+        self.assertEqual(len(sizes), 1)
+
+
+class ConfirmExitTest(TempHomeTestCase):
+    def test_unreadable_new_session_file_prevents_exit(self):
+        d = D.Daemon(device_factory=lambda lamps: None, sleep=lambda s: None)
+        self.assertTrue(d.confirm_exit(time.time()))
+        (C.SESSIONS / "new.json").write_text("", encoding="utf-8")  # 書きかけ
+        self.assertFalse(d.confirm_exit(time.time()))
+
+
 if __name__ == "__main__":
     unittest.main()

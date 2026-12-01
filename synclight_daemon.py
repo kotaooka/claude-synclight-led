@@ -216,7 +216,14 @@ class Daemon:
         終了するまでは多重起動防止のミューテックスを持っているので、その間に来たフックは
         常駐プログラムを起動しない。ここで読み直せば、そのセッションを取りこぼさない。
         """
-        if read_sessions(now):
+        recent = []
+        for p in C.SESSIONS.glob("*.json"):  # 書きかけで読めない新しいファイルも数える
+            try:
+                if now - p.stat().st_mtime < 10:
+                    recent.append(p)
+            except OSError:
+                pass
+        if read_sessions(now) or recent:
             self.off_since = None
             log("終了の直前に新しいセッションが来たので続けます")
             return False
