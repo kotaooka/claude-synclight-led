@@ -1,2 +1,4 @@
-tests/test_launch\.py:\d+ C:\\Users\\O
+tests/test_launch\.py:\d+ C:\Users\O
 tests/test_install\.py:\d+ /Users/u$
+(^|[0-9a-f]{7,} )\.leaks-allow:
+(^|[0-9a-f]{7,} )scripts/check-leaks\.py:

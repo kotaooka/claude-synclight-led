@@ -33,6 +33,10 @@ class InstallerTestCase(TempHomeTestCase):
         old = C.daemon_running
         C.daemon_running = lambda: False  # 本物の常駐プログラムには触らない
         self.addCleanup(setattr, C, "daemon_running", old)
+        if not isinstance(self, ConsoleEncodingTest):  # 表示のテスト以外は、テストの出力を汚さない
+            old_say = I.say
+            I.say = lambda msg: None
+            self.addCleanup(setattr, I, "say", old_say)
 
     def write(self, obj, bom=False):
         text = json.dumps(obj, ensure_ascii=False)
