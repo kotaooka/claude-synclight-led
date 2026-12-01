@@ -29,6 +29,13 @@ class LoadConfigTest(TempHomeTestCase):
             self.write(text)
             self.assertEqual(C.load_config(), C.DEFAULT_CONFIG, text)
 
+    def test_non_finite_numbers_fall_back(self):
+        # Python の json は NaN・Infinity・1e400 を読めてしまう
+        for text in ('{"done_seconds": "inf"}', '{"lamps": NaN}', '{"done_seconds": 1e400}',
+                     '{"lamps": -Infinity}', '{"colors": {"working": [1e999, 0, 0]}}'):
+            self.write(text)
+            self.assertEqual(C.load_config(), C.DEFAULT_CONFIG, text)
+
     def test_colors_not_object(self):
         self.write({"colors": "red", "done_seconds": -5})
         cfg = C.load_config()

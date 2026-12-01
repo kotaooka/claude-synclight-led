@@ -287,7 +287,11 @@ def main():
         return 0  # すでに動いている
     C.STOP_FLAG.unlink(missing_ok=True)
     log("start")
-    d = Daemon()
+    try:
+        d = Daemon()
+    except Exception:  # 想定外の設定などで作れないときも、記録して終わる（Issue #3）
+        log("起動できませんでした: " + traceback.format_exc().strip())
+        return 1
     try:
         while not C.STOP_FLAG.exists():
             delay = d.safe_step(time.time())

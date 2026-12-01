@@ -2,6 +2,7 @@
 import ctypes
 import ctypes.wintypes as wt
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -51,17 +52,19 @@ DETACHED = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROU
 
 
 def _number(v):
-    """数値か数値の文字列なら float、それ以外は None。"""
+    """有限の数値か数値の文字列なら float、それ以外（NaN・無限大を含む）は None。"""
     if isinstance(v, bool):
         return None
-    if isinstance(v, (int, float)):
-        return float(v)
-    if isinstance(v, str):
-        try:
-            return float(v.strip())
-        except ValueError:
+    try:
+        if isinstance(v, (int, float)):
+            n = float(v)
+        elif isinstance(v, str):
+            n = float(v.strip())
+        else:
             return None
-    return None
+    except (ValueError, OverflowError):
+        return None
+    return n if math.isfinite(n) else None
 
 
 def _color(v):
