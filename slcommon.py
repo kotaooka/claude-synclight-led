@@ -2,16 +2,23 @@
 import ctypes
 import ctypes.wintypes as wt
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
 
-HOME = Path(os.environ.get("CLAUDE_SYNCLIGHT_HOME", Path.home() / ".claude" / "synclight"))
-SESSIONS = HOME / "sessions"
-CONFIG = HOME / "config.json"
-STOP_FLAG = HOME / "stop"
-LOG = HOME / "daemon.log"
-KILLED_MARK = HOME / "synclight_killed"  # 常駐プログラムがSyncLightを終了させた印（中身はパス）
+def set_home(path):
+    """設定・状態ファイルの置き場所を決める（テストでは一時フォルダに差し替える）。"""
+    global HOME, SESSIONS, CONFIG, STOP_FLAG, LOG, KILLED_MARK
+    HOME = Path(path)
+    SESSIONS = HOME / "sessions"
+    CONFIG = HOME / "config.json"
+    STOP_FLAG = HOME / "stop"
+    LOG = HOME / "daemon.log"
+    KILLED_MARK = HOME / "synclight_killed"  # 常駐プログラムがSyncLightを終了させた印（中身はパス）
+
+
+set_home(os.environ.get("CLAUDE_SYNCLIGHT_HOME", Path.home() / ".claude" / "synclight"))
 MUTEX_NAME = "Local\\ClaudeSyncLightDaemon"
 SYNCLIGHT_EXE_NAME = "SyncLight.exe"
 
@@ -44,21 +51,157 @@ NO_WINDOW = 0x08000000
 DETACHED = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
 
 
+def _number(v):
+    """有限の数値か数値の文字列なら float、それ以外（NaN・無限大を含む）は None。"""
+    if isinstance(v, bool):
+        return None
+    try:
+        if isinstance(v, (int, float)):
+            n = float(v)
+        elif isinstance(v, str):
+            n = float(v.strip())
+        else:
+            return None
+    except (ValueError, OverflowError):
+        return None
+    return n if math.isfinite(n) else None
+
+
+def _color(v):
+    """[R, G, B] か "#RRGGBB" を 0〜255 の整数3つに。読めなければ None。"""
+    if isinstance(v, str):
+        s = v.strip().lstrip("#")
+        if len(s) == 6:
+            try:
+                return [int(s[i:i + 2], 16) for i in (0, 2, 4)]
+            except ValueError:
+                return None
+        return None
+    if isinstance(v, (list, tuple)) and len(v) == 3:
+        nums = [_number(x) for x in v]
+        if all(n is not None for n in nums):
+            return [max(0, min(255, int(n))) for n in nums]
+    return None
+
+
 def load_config():
+    """config.json を読み、型の違う値は補正するか既定値に戻す（Issue #3・#5）。"""
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
     try:
-        user = json.loads(CONFIG.read_text(encoding="utf-8"))
-        colors = user.pop("colors", {})
-        cfg.update(user)
-        cfg["colors"].update(colors)
+        user = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
-        pass
+        return cfg
+    if not isinstance(user, dict):
+        return cfg
+    n = _number(user.get("lamps"))
+    if n is not None:
+        cfg["lamps"] = max(1, min(253, int(n)))  # 254 は消灯の区間の終わりに使う
+    if isinstance(user.get("takeover"), bool):
+        cfg["takeover"] = user["takeover"]
+    n = _number(user.get("done_seconds"))
+    if n is not None:
+        cfg["done_seconds"] = max(0.0, n) if n != int(n) else max(0, int(n))
+    if isinstance(user.get("synclight_exe"), str):
+        cfg["synclight_exe"] = user["synclight_exe"]
+    colors = user.get("colors")
+    if isinstance(colors, dict):
+        for k in cfg["colors"]:
+            c = _color(colors.get(k))
+            if c is not None:
+                cfg["colors"][k] = c
+    for k, v in user.items():  # 知らないキー（debug など）はそのまま残す
+        if k not in cfg:
+            cfg[k] = v
     return cfg
+
+
+k32.CreateFileW.restype = wt.HANDLE
+k32.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.HANDLE]
+k32.ReadFile.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.c_void_p]
+INVALID_HANDLE = wt.HANDLE(-1).value
+
+
+def read_text_shared(path, limit=1 << 20):
+    """ほかのプロセスが読んでいる最中でも置き換え・削除できるように開いて読む。
+
+    Python の open() は削除の共有を許さないため、読んでいる間にフックの
+    os.replace が PermissionError になる（Issue #1）。
+    """
+    h = k32.CreateFileW(str(path), 0x80000000, 0x7, None, 3, 0x80, None)  # GENERIC_READ, 共有 RWD, OPEN_EXISTING
+    if h == INVALID_HANDLE or h is None:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        chunks, total = [], 0
+        buf = ctypes.create_string_buffer(65536)
+        while total < limit:
+            n = wt.DWORD()
+            if not k32.ReadFile(h, buf, len(buf), ctypes.byref(n), None):
+                raise ctypes.WinError(ctypes.get_last_error())
+            if n.value == 0:
+                break
+            chunks.append(buf.raw[:n.value]); total += n.value
+        return b"".join(chunks).decode("utf-8-sig")
+    finally:
+        k32.CloseHandle(h)
+
+
+INTERRUPT_MARK = "[Request interrupted by user"
+_TAIL_BYTES = 256 * 1024
+_interrupt_cache = {}
+
+
+def transcript_interrupted(transcript):
+    """会話の記録（jsonl）の最後の発言が Esc による中断の印なら、記録の更新時刻を返す。
+
+    中断すると、最後の会話の行に [Request interrupted by user]（ツールの実行中は
+    [Request interrupted by user for tool use]）が書かれ、そのあとは管理用の行だけになる。
+    ツールの結果の中にこの文字列があるだけのものは中断と見なさない。
+    """
+    if not transcript:
+        return None
+    try:
+        st = os.stat(transcript)
+    except OSError:
+        return None
+    key = (transcript, st.st_mtime, st.st_size)
+    if key in _interrupt_cache:
+        return _interrupt_cache[key]
+    result = None
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(max(0, st.st_size - _TAIL_BYTES))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        lines = []
+    for line in reversed(lines):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict) or e.get("type") not in ("user", "assistant"):
+            continue  # 管理用の行は飛ばす
+        if e.get("type") == "user":
+            content = (e.get("message") or {}).get("content")
+            if isinstance(content, str):
+                text = content
+            elif isinstance(content, list) and content and isinstance(content[0], dict)                     and content[0].get("type") == "text":
+                text = str(content[0].get("text", ""))
+            else:
+                text = ""
+            if text.startswith(INTERRUPT_MARK):
+                result = st.st_mtime
+        break  # 最後の発言だけを見る
+    if len(_interrupt_cache) > 64:
+        _interrupt_cache.clear()
+    _interrupt_cache[key] = result
+    return result
 
 
 def save_config(cfg):
     HOME.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp = CONFIG.with_name(f"config.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, CONFIG)
 
 
 def daemon_running():

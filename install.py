@@ -4,9 +4,10 @@
   python install.py --takeover    Claude作業中はSyncLightを自動で終了し、終わったら起動し直す
   python install.py --no-takeover 上の自動切り替えをやめる
   python install.py --uninstall   フックを削除して常駐プログラムを止める
-既存の ~/.claude/settings.json は settings.json.bak にバックアップされる。
+最初のインストール前の ~/.claude/settings.json は settings.json.bak に残す（2 回目以降は上書きしない）。
 """
 import json
+import os
 import shutil
 import sys
 import time
@@ -19,28 +20,78 @@ import slcommon as C  # noqa: E402
 SETTINGS = Path.home() / ".claude" / "settings.json"
 FILES = ["synclight_led.py", "slcommon.py", "synclight_daemon.py", "claude_hook.py"]
 EVENTS = ["SessionStart", "UserPromptSubmit", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SessionEnd"]
-MARK = "synclight"  # 旧バージョン(synclight_led.py直接呼び出し)のフックも消す
+LEGACY_HOOK = Path.home() / ".claude" / "hooks" / "synclight_led.py"  # 旧版はこれを直接呼んでいた
+
+
+def say(msg):
+    """表示する。コンソールが日本語に対応していなくても落ちない（Issue #15）。"""
+    try:
+        print(msg)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(msg.encode(enc, "replace").decode(enc))
 
 
 def load():
-    if SETTINGS.exists():
-        shutil.copy2(SETTINGS, SETTINGS.with_suffix(".json.bak"))
-        return json.loads(SETTINGS.read_text(encoding="utf-8"))
-    return {}
+    """settings.json を読む。読めなければ何も変えずに終了する（Issue #7）。"""
+    if not SETTINGS.exists():
+        return {}
+    try:
+        data = json.loads(SETTINGS.read_text(encoding="utf-8-sig"))  # BOM 付きでも読む
+    except (OSError, ValueError) as e:
+        sys.exit(f"{SETTINGS} を読めませんでした（何も変更していません）: {e}")
+    if not isinstance(data, dict):
+        sys.exit(f"{SETTINGS} の中身が JSON のオブジェクトではありません（何も変更していません）")
+    if "hooks" in data and not isinstance(data["hooks"], dict):
+        sys.exit(f"{SETTINGS} の hooks がオブジェクトではありません（何も変更していません）")
+    return data
 
 
 def save(settings):
+    """最初の設定を .bak に残し（2 回目以降は上書きしない）、一時ファイル経由で書き換える。"""
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    bak = SETTINGS.with_suffix(".json.bak")
+    if SETTINGS.exists() and not bak.exists():
+        shutil.copy2(SETTINGS, bak)
+    tmp = SETTINGS.with_name(SETTINGS.name + ".tmp")
+    tmp.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, SETTINGS)
+
+
+def our_paths():
+    """このツールのフックが呼ぶスクリプトのパス（小文字・スラッシュ区切り）。"""
+    paths = [C.HOME / "claude_hook.py", C.HOME / "synclight_led.py", LEGACY_HOOK]
+    return [p.as_posix().lower() for p in paths]
+
+
+def is_ours(h):
+    """このツールが登録したフックか。コマンドがこのツールのスクリプトの実際のパスを
+    呼んでいるものだけ。同じ名前の利用者自身のスクリプトは対象にしない（Issue #6）。"""
+    if not isinstance(h, dict):
+        return False
+    cmd = str(h.get("command", "")).replace("\\", "/").lower()
+    return any(p in cmd for p in our_paths())
 
 
 def strip(settings):
-    hooks = settings.get("hooks", {})
+    """このツールのフックだけを、フックの単位で取り除く。想定外の形のエントリーは触らない。"""
+    hooks = settings.get("hooks")
+    if not isinstance(hooks, dict):
+        return settings
     for ev in list(hooks):
-        groups = [g for g in hooks[ev]
-                  if not any(MARK in h.get("command", "") for h in g.get("hooks", []))]
-        if groups:
-            hooks[ev] = groups
+        groups = hooks[ev]
+        if not isinstance(groups, list):
+            continue
+        kept = []
+        for g in groups:
+            if isinstance(g, dict) and isinstance(g.get("hooks"), list) and any(map(is_ours, g["hooks"])):
+                rest = [h for h in g["hooks"] if not is_ours(h)]
+                if rest:
+                    kept.append(dict(g, hooks=rest))
+            else:
+                kept.append(g)
+        if kept:
+            hooks[ev] = kept
         else:
             del hooks[ev]
     if not hooks:
@@ -59,6 +110,7 @@ def stop_daemon():
 
 
 def install(takeover):
+    settings = strip(load())  # 先に読む。読めなければ何も変えずに終わる
     stop_daemon()  # 更新時は古い常駐プログラムを止める
     C.HOME.mkdir(parents=True, exist_ok=True)
     for f in FILES:
@@ -68,7 +120,6 @@ def install(takeover):
         cfg["takeover"] = takeover
     C.save_config(cfg)
 
-    settings = strip(load())
     hooks = settings.setdefault("hooks", {})
     cmd = f'"{Path(sys.executable).as_posix()}" -I "{(C.HOME / "claude_hook.py").as_posix()}"'
     for ev in EVENTS:
@@ -77,15 +128,15 @@ def install(takeover):
             group = {"matcher": "*", **group}
         hooks.setdefault(ev, []).append(group)
     save(settings)
-    print(f"インストールしました: {C.HOME}")
-    print(f"フックを登録しました: {SETTINGS}")
-    print(f"設定ファイル: {C.CONFIG}（takeover = {cfg['takeover']}）")
+    say(f"インストールしました: {C.HOME}")
+    say(f"フックを登録しました: {SETTINGS}")
+    say(f"設定ファイル: {C.CONFIG}（takeover = {cfg['takeover']}）")
 
 
 def uninstall():
     save(strip(load()))
     stop_daemon()
-    print(f"フックを削除し、常駐プログラムを止めました（{C.HOME} は残しています）")
+    say(f"フックを削除し、常駐プログラムを止めました（{C.HOME} は残しています）")
 
 
 if __name__ == "__main__":

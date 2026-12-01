@@ -20,7 +20,8 @@
 - `install.py` は利用者の `~/.claude/settings.json` を書き換える。ほかのフックや設定を消さないこと、書き換え前に `.bak` を残すことを保つ。
 
 ## 確認
-- 最低限 `python -m py_compile *.py` を通す。
+- `python -m py_compile *.py` と `python -m unittest discover -s tests` を通す。テストは LED・実際の設定ファイル・SyncLight に触らない（`tests/helpers.py` の一時フォルダと偽物を使う）。
+- PR を作る前に `python scripts/check-leaks.py . --history` で秘密情報・個人情報の漏れを確かめる。テスト用の架空のパスで警告が出るときは `.leaks-allow` に足す。
 - USB の LED はクラウドのセッションから操作できない。実機での確認が必要な点は、最後にまとめて書いて渡す。
 
 ## Issue

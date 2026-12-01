@@ -8,7 +8,7 @@ Show the status of [Claude Code](https://claude.com/claude-code) on a Robobloq [
 |---|---|
 | Working (prompt sent / tools running) | 🟠 Orange, slowly breathing |
 | Waiting for permission | 🟡 Blinking yellow |
-| Response finished | 🟢 Green (for 3 minutes) |
+| Response finished (also when interrupted with Esc) | 🟢 Green (for 3 minutes) |
 | Idle (session open) | 🔵 Dim blue |
 | No sessions | Off |
 
@@ -33,7 +33,7 @@ cd claude-synclight-led
 python install.py --takeover
 ```
 
-- Files are copied to `~/.claude/synclight/` and hooks are added to `~/.claude/settings.json` (the original is saved as `settings.json.bak`).
+- Files are copied to `~/.claude/synclight/` and hooks are added to `~/.claude/settings.json` (the settings from before the first install are kept as `settings.json.bak` and never overwritten).
 - Hooks use the full path of the Python that ran the installer, so they work even if `python` is not on PATH.
 - Applies to every Claude Code session on the PC (CLI, desktop app Code tab, IDE extensions), starting with newly opened sessions.
 - Cloud sessions (e.g. the claude.ai/code cloud environment) are not supported, since they cannot reach this PC's USB.
@@ -74,6 +74,14 @@ python examples/rainbow.py          # rainbow demo
 ```
 
 The daemon logs to `~/.claude/synclight/daemon.log`.
+
+## Development
+
+```bash
+python -m unittest discover -s tests
+```
+
+The tests never touch the LEDs, your real settings or SyncLight. GitHub Actions runs them on Windows (Python 3.8 and the latest) for every PR, along with a secrets/personal-data leak check.
 
 ## Protocol
 

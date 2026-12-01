@@ -8,7 +8,7 @@
 |---|---|
 | 作業中（プロンプト送信・ツール実行） | 🟠 オレンジがゆっくり明滅 |
 | 許可待ち | 🟡 黄の点滅 |
-| 応答完了 | 🟢 緑（3分間） |
+| 応答完了（Esc で中断したときも） | 🟢 緑（3分間） |
 | 待機中（セッションあり） | 🔵 うす青 |
 | セッションなし | 消灯 |
 
@@ -33,7 +33,7 @@ cd claude-synclight-led
 python install.py --takeover
 ```
 
-- ファイルは `~/.claude/synclight/` にコピーされ、`~/.claude/settings.json` にフックが追加されます（元のファイルは `settings.json.bak` に保存）。
+- ファイルは `~/.claude/synclight/` にコピーされ、`~/.claude/settings.json` にフックが追加されます（最初のインストール前の設定は `settings.json.bak` に残り、2 回目以降は上書きしません）。
 - フックはインストールに使った Python のフルパスで登録されるので、`python` コマンドが PATH にない環境でも動きます。
 - このPCで動くすべての Claude Code セッション（CLI・デスクトップアプリの Code タブ・IDE 拡張）に適用されます。新しく開いたセッションから有効になります。
 - クラウドで動くセッション（claude.ai/code のクラウド環境など）は、このPCのUSBに届かないため対象外です。
@@ -74,6 +74,14 @@ python examples/rainbow.py          # 虹のデモ
 ```
 
 動作ログは `~/.claude/synclight/daemon.log` に出ます。
+
+## 開発
+
+```bash
+python -m unittest discover -s tests
+```
+
+テストは LED・実際の設定ファイル・SyncLight に触りません。GitHub Actions で、PR ごとに Windows（Python 3.8 と最新版）のテストと、秘密情報の漏れの検査が走ります。
 
 ## プロトコル
 
