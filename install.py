@@ -20,7 +20,7 @@ import slcommon as C  # noqa: E402
 SETTINGS = Path.home() / ".claude" / "settings.json"
 FILES = ["synclight_led.py", "slcommon.py", "synclight_daemon.py", "claude_hook.py"]
 EVENTS = ["SessionStart", "UserPromptSubmit", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SessionEnd"]
-OUR_SCRIPTS = ("claude_hook.py", "synclight_led.py")  # 旧版は synclight_led.py を直接呼んでいた
+LEGACY_HOOK = Path.home() / ".claude" / "hooks" / "synclight_led.py"  # 旧版はこれを直接呼んでいた
 
 
 def say(msg):
@@ -56,13 +56,19 @@ def save(settings):
     os.replace(tmp, SETTINGS)
 
 
+def our_paths():
+    """このツールのフックが呼ぶスクリプトのパス（小文字・スラッシュ区切り）。"""
+    paths = [C.HOME / "claude_hook.py", C.HOME / "synclight_led.py", LEGACY_HOOK]
+    return [p.as_posix().lower() for p in paths]
+
+
 def is_ours(h):
-    """このツールが登録したフックか。コマンドが synclight フォルダか hooks フォルダの、
-    このツールのスクリプトを呼んでいるものだけ（Issue #6）。"""
+    """このツールが登録したフックか。コマンドがこのツールのスクリプトの実際のパスを
+    呼んでいるものだけ。同じ名前の利用者自身のスクリプトは対象にしない（Issue #6）。"""
     if not isinstance(h, dict):
         return False
     cmd = str(h.get("command", "")).replace("\\", "/").lower()
-    return any(f"/synclight/{s}" in cmd or f"/hooks/{s}" in cmd for s in OUR_SCRIPTS)
+    return any(p in cmd for p in our_paths())
 
 
 def strip(settings):

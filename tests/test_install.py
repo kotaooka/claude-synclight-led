@@ -7,8 +7,14 @@ import unittest
 from helpers import C, TempHomeTestCase
 import install as I
 
-OURS = '"C:/Python/python.exe" -I "D:/tools/.claude/synclight/claude_hook.py"'
-OLD = 'python -I "D:/tools/.claude/hooks/synclight_led.py" working'
+def ours():
+    """このツールが登録するフック（C.HOME はテストごとの一時フォルダ）。"""
+    return f'"C:/Python/python.exe" -I "{(C.HOME / "claude_hook.py").as_posix()}"'
+
+
+def old():
+    """旧版が登録していたフック。"""
+    return f'python -I "{I.LEGACY_HOOK.as_posix()}" working'
 
 
 def hook(cmd):
@@ -44,14 +50,24 @@ class StripTest(InstallerTestCase):
         self.assertEqual(I.strip(json.loads(json.dumps(s))), s)
 
     def test_only_our_entry_is_removed_from_a_shared_group(self):
-        s = {"hooks": {"Stop": [{"hooks": [hook(OURS), hook("my-hook")]}],
-                       "PostToolUse": [{"matcher": "*", "hooks": [hook(OURS)]}],
-                       "Notification": [{"hooks": [hook(OLD)]}]}}
+        s = {"hooks": {"Stop": [{"hooks": [hook(ours()), hook("my-hook")]}],
+                       "PostToolUse": [{"matcher": "*", "hooks": [hook(ours())]}],
+                       "Notification": [{"hooks": [hook(old())]}]}}
         out = I.strip(s)
         self.assertEqual(out, {"hooks": {"Stop": [{"hooks": [hook("my-hook")]}]}})
 
+    def test_users_own_hook_with_the_same_file_name_is_kept(self):
+        mine = 'python "D:/tools/.claude/hooks/claude_hook.py"'
+        s = {"hooks": {"Stop": [{"hooks": [hook(mine)]}]}}
+        self.assertEqual(I.strip(json.loads(json.dumps(s))), s)
+
+    def test_custom_home_folder_is_recognised(self):
+        C.set_home(self.tmp / "mylights")  # CLAUDE_SYNCLIGHT_HOME で別の名前にした場合
+        s = {"hooks": {"Stop": [{"hooks": [hook(ours())]}]}}
+        self.assertEqual(I.strip(s), {})
+
     def test_unexpected_shapes_are_left_alone(self):
-        s = {"hooks": {"Stop": "not-a-list", "SessionEnd": ["str", {"hooks": "x"}, {"hooks": [hook(OURS)]}]},
+        s = {"hooks": {"Stop": "not-a-list", "SessionEnd": ["str", {"hooks": "x"}, {"hooks": [hook(ours())]}]},
              "other": 1}
         out = I.strip(s)
         self.assertEqual(out, {"hooks": {"Stop": "not-a-list", "SessionEnd": ["str", {"hooks": "x"}]}, "other": 1})
