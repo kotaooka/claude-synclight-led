@@ -145,6 +145,58 @@ def read_text_shared(path, limit=1 << 20):
         k32.CloseHandle(h)
 
 
+INTERRUPT_MARK = "[Request interrupted by user"
+_TAIL_BYTES = 256 * 1024
+_interrupt_cache = {}
+
+
+def transcript_interrupted(transcript):
+    """会話の記録（jsonl）の最後の発言が Esc による中断の印なら、記録の更新時刻を返す。
+
+    中断すると、最後の会話の行に [Request interrupted by user]（ツールの実行中は
+    [Request interrupted by user for tool use]）が書かれ、そのあとは管理用の行だけになる。
+    ツールの結果の中にこの文字列があるだけのものは中断と見なさない。
+    """
+    if not transcript:
+        return None
+    try:
+        st = os.stat(transcript)
+    except OSError:
+        return None
+    key = (transcript, st.st_mtime, st.st_size)
+    if key in _interrupt_cache:
+        return _interrupt_cache[key]
+    result = None
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(max(0, st.st_size - _TAIL_BYTES))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        lines = []
+    for line in reversed(lines):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict) or e.get("type") not in ("user", "assistant"):
+            continue  # 管理用の行は飛ばす
+        if e.get("type") == "user":
+            content = (e.get("message") or {}).get("content")
+            if isinstance(content, str):
+                text = content
+            elif isinstance(content, list) and content and isinstance(content[0], dict)                     and content[0].get("type") == "text":
+                text = str(content[0].get("text", ""))
+            else:
+                text = ""
+            if text.startswith(INTERRUPT_MARK):
+                result = st.st_mtime
+        break  # 最後の発言だけを見る
+    if len(_interrupt_cache) > 64:
+        _interrupt_cache.clear()
+    _interrupt_cache[key] = result
+    return result
+
+
 def save_config(cfg):
     HOME.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_name(f"config.{os.getpid()}.tmp")

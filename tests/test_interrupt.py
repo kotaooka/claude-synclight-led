@@ -8,6 +8,7 @@ import time
 import unittest
 
 from helpers import C, TempHomeTestCase  # noqa: F401
+import claude_hook as H
 import synclight_daemon as D
 
 
@@ -67,6 +68,22 @@ class InterruptTest(TempHomeTestCase):
         # 作業中でないセッションはそのまま
         idle = {"state": "idle", "ts": now, "transcript": str(p)}
         self.assertIs(D.resolve_interrupt(idle), idle)
+
+
+class LateNotificationTest(TempHomeTestCase):
+    """許可待ちの通知は遅れて届く。Esc で中断したあとに届いたら無視する。"""
+
+    transcript = InterruptTest.transcript
+
+    def test_notification_after_interrupt_is_ignored(self):
+        p = self.transcript([ASSISTANT, user_text("[Request interrupted by user for tool use]")] + META)
+        data = {"notification_type": "permission_prompt", "transcript_path": str(p)}
+        self.assertIsNone(H.state_for("Notification", data))
+
+    def test_notification_without_interrupt_still_waits(self):
+        p = self.transcript([user_text("do it"), ASSISTANT])
+        data = {"notification_type": "permission_prompt", "transcript_path": str(p)}
+        self.assertEqual(H.state_for("Notification", data), "waiting")
 
 
 if __name__ == "__main__":

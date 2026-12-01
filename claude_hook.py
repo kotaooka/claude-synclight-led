@@ -20,6 +20,8 @@ def state_for(event, data):
         kind = data.get("notification_type", "")
         msg = data.get("message", "").lower()
         if kind == "permission_prompt" or "permission" in msg:
+            if C.transcript_interrupted(data.get("transcript_path")) is not None:
+                return None  # Esc で中断したあとに遅れて届いた通知（Issue #2）
             return "waiting"
         return None  # 入力待ちのリマインドなどは無視
     if event == "Stop":
