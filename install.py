@@ -42,6 +42,8 @@ def load():
         sys.exit(f"{SETTINGS} を読めませんでした（何も変更していません）: {e}")
     if not isinstance(data, dict):
         sys.exit(f"{SETTINGS} の中身が JSON のオブジェクトではありません（何も変更していません）")
+    if "hooks" in data and not isinstance(data["hooks"], dict):
+        sys.exit(f"{SETTINGS} の hooks がオブジェクトではありません（何も変更していません）")
     return data
 
 
@@ -119,8 +121,6 @@ def install(takeover):
     C.save_config(cfg)
 
     hooks = settings.setdefault("hooks", {})
-    if not isinstance(hooks, dict):
-        sys.exit(f"{SETTINGS} の hooks がオブジェクトではありません（フックは登録していません）")
     cmd = f'"{Path(sys.executable).as_posix()}" -I "{(C.HOME / "claude_hook.py").as_posix()}"'
     for ev in EVENTS:
         group = {"hooks": [{"type": "command", "command": cmd, "timeout": 5}]}

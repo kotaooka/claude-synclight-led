@@ -104,6 +104,15 @@ class InstallTest(InstallerTestCase):
         I.install(None)
         self.assertEqual(self.read()["theme"], "dark")
 
+    def test_hooks_not_an_object_change_nothing(self):
+        self.write({"hooks": []})
+        before = self.settings.read_text(encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            I.install(None)
+        self.assertEqual(self.settings.read_text(encoding="utf-8"), before)
+        self.assertFalse((C.HOME / "claude_hook.py").exists())
+        self.assertFalse(C.CONFIG.exists())
+
     def test_unreadable_settings_change_nothing(self):
         self.settings.write_text("{broken", encoding="utf-8")
         with self.assertRaises(SystemExit):
