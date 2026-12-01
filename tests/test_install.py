@@ -5,8 +5,8 @@ import unittest
 from helpers import C, TempHomeTestCase
 import install as I
 
-OURS = '"C:/Python/python.exe" -I "C:/Users/u/.claude/synclight/claude_hook.py"'
-OLD = 'python -I "C:/Users/u/.claude/hooks/synclight_led.py" working'
+OURS = '"C:/Python/python.exe" -I "D:/tools/.claude/synclight/claude_hook.py"'
+OLD = 'python -I "D:/tools/.claude/hooks/synclight_led.py" working'
 
 
 def hook(cmd):

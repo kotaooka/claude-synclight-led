@@ -6,7 +6,7 @@ import unittest
 from helpers import C  # noqa: F401
 import claude_hook as H
 
-TRICKY = r'"C:\Users\O’Brien‘ ‚x‛\Python\pythonw.exe" -I "C:\Users\O’Brien\.claude\synclight\synclight_daemon.py"'
+TRICKY = r'"D:\O’Brien‘ ‚x‛\Python\pythonw.exe" -I "D:\O’Brien\.claude\synclight\synclight_daemon.py"'
 
 
 class LaunchCommandTest(unittest.TestCase):

@@ -75,6 +75,14 @@ python examples/rainbow.py          # rainbow demo
 
 The daemon logs to `~/.claude/synclight/daemon.log`.
 
+## Development
+
+```bash
+python -m unittest discover -s tests
+```
+
+The tests never touch the LEDs, your real settings or SyncLight. GitHub Actions runs them on Windows (Python 3.8 and the latest) for every PR, along with a secrets/personal-data leak check.
+
 ## Protocol
 
 Uses the section-lighting command found by observing SyncLight's traffic:

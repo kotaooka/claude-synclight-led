@@ -75,6 +75,14 @@ python examples/rainbow.py          # 虹のデモ
 
 動作ログは `~/.claude/synclight/daemon.log` に出ます。
 
+## 開発
+
+```bash
+python -m unittest discover -s tests
+```
+
+テストは LED・実際の設定ファイル・SyncLight に触りません。GitHub Actions で、PR ごとに Windows（Python 3.8 と最新版）のテストと、秘密情報の漏れの検査が走ります。
+
 ## プロトコル
 
 SyncLight の通信を調べて分かった区間点灯コマンドを使っています。
