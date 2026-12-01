@@ -176,5 +176,59 @@ class ExitRaceTest(TempHomeTestCase):
         self.assertIsNotNone(d.safe_step(now + D.EXIT_AFTER_OFF + 3))  # 続けて表示する
 
 
+class SlowSyncLight(FakeWorld):
+    """終了まで少し時間がかかる SyncLight（終了後、2 回確かめるまでは動いて見える）。"""
+
+    def __init__(self):
+        super().__init__(running=True)
+        self.left = None
+
+    def is_running(self):
+        if self.left is None:
+            return self.running
+        self.left -= 1
+        if self.left <= 0:
+            self.running = False
+        return self.running
+
+    def install(self, test):
+        super().install(test)
+        C.synclight_running = self.is_running
+
+    def kill(self):
+        self.kills += 1
+        self.left = 3
+        return r"C:\SyncLight\SyncLight.exe"
+
+
+class KillTimingTest(TempHomeTestCase):
+    """#4 終了に時間がかかっても成功と見なし、失敗したら時間をおいてもう一度試す。"""
+
+    def setUp(self):
+        super().setUp()
+        C.CONFIG.write_text(json.dumps({"takeover": True}), encoding="utf-8")
+        H.write_state(C.SESSIONS / "a.json", "working")
+
+    def test_slow_kill_counts_as_success(self):
+        w = SlowSyncLight()
+        w.install(self)
+        d = D.Daemon(device_factory=FakeDevice, sleep=lambda s: None)
+        d.safe_step(time.time())
+        self.assertEqual(w.kills, 1)
+        self.assertTrue(C.KILLED_MARK.exists())
+
+    def test_failed_kill_is_retried_after_cooldown(self):
+        w = StubbornSyncLight(running=True)
+        w.install(self)
+        d = D.Daemon(device_factory=FakeDevice, sleep=lambda s: None)
+        now = time.time()
+        d.safe_step(now)
+        H.write_state(C.SESSIONS / "a.json", "working")
+        d.safe_step(now + D.KILL_RETRY_AFTER - 1)
+        self.assertEqual(w.kills, 1)
+        d.safe_step(now + D.KILL_RETRY_AFTER + 1)
+        self.assertEqual(w.kills, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

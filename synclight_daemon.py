@@ -20,6 +20,7 @@ FPS = 30
 STALE_WORKING = 30 * 60      # この秒数イベントがない作業中/待ちは止まったとみなす
 STALE_SESSION = 12 * 3600    # この秒数更新のないセッションは削除
 EXIT_AFTER_OFF = 60          # 何もない状態がこの秒数続いたら終了
+KILL_RETRY_AFTER = 600       # SyncLight を終了できなかったとき、次に試すまでの秒数
 
 
 def log(msg):
@@ -127,7 +128,7 @@ class Daemon:
         self.last_rgb, self.last_send = None, 0.0
         self.off_since = None
         self.last_error = ("", 0.0)
-        self.kill_failed = False
+        self.kill_failed_at = None
         # 自分（または前に動いていた常駐プログラム）が終了させたSyncLightのパス
         try:
             self.killed_path = C.KILLED_MARK.read_text(encoding="utf-8").strip()
@@ -155,14 +156,18 @@ class Daemon:
         # ---- SyncLight との共存 ----
         running = C.synclight_running()
         if not running:
-            self.kill_failed = False  # 次に起動されたら、また終了を試してよい
-        if self.cfg["takeover"] and active and running and not self.kill_failed:
+            self.kill_failed_at = None  # 次に起動されたら、また終了を試してよい
+        may_kill = self.kill_failed_at is None or now - self.kill_failed_at > KILL_RETRY_AFTER
+        if self.cfg["takeover"] and active and running and may_kill:
             path = C.kill_synclight()
-            self.sleep(1.0)
+            for _ in range(6):  # 終了には少し時間がかかることがあるので、最大 3 秒待つ
+                self.sleep(0.5)
+                if not C.synclight_running():
+                    break
             if C.synclight_running():
-                # 管理者として実行されている等で終了できない。何度も試さずに譲る（Issue #4）
-                self.kill_failed = True
-                log(f"SyncLightを終了できませんでした（動いている間はLEDを譲ります）: {path}")
+                # 管理者として実行されている等で終了できない。しばらくは試さずに譲る（Issue #4）
+                self.kill_failed_at = now
+                log(f"SyncLightを終了できませんでした（{KILL_RETRY_AFTER // 60} 分間はLEDを譲ります）: {path}")
             else:
                 self.killed_path = path or self.cfg.get("synclight_exe") or self.killed_path or "?"
                 C.KILLED_MARK.write_text(self.killed_path, encoding="utf-8")
