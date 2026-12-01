@@ -60,6 +60,9 @@ k32.CloseHandle.argtypes = [wt.HANDLE]
 hid.HidD_GetPreparsedData.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_void_p)]
 hid.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
 hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.POINTER(HIDP_CAPS)]
+hid.HidD_GetPreparsedData.restype = ctypes.c_ubyte  # BOOLEAN（Issue #10）
+hid.HidP_GetCaps.restype = ctypes.c_long            # NTSTATUS
+HIDP_STATUS_SUCCESS = 0x00110000
 
 INVALID_HANDLE = wt.HANDLE(-1).value
 
@@ -120,8 +123,11 @@ class Device:
             raise ctypes.WinError(ctypes.get_last_error())
         pp = ctypes.c_void_p(); caps = HIDP_CAPS()
         if hid.HidD_GetPreparsedData(fh, ctypes.byref(pp)):
-            hid.HidP_GetCaps(pp, ctypes.byref(caps)); hid.HidD_FreePreparsedData(pp)
-            self.out_len = caps.OutputReportByteLength or 65
+            try:
+                if hid.HidP_GetCaps(pp, ctypes.byref(caps)) == HIDP_STATUS_SUCCESS:
+                    self.out_len = caps.OutputReportByteLength or 65
+            finally:
+                hid.HidD_FreePreparsedData(pp)
         self.fh = fh
 
     def close(self):
