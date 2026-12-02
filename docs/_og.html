@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- SNS でシェアしたときの画像（1200×630）の元。docs/make_pages.py --og で PNG にする -->
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1200px;height:630px;overflow:hidden;background:#0a0b0e}
+body{position:relative;color:#eef0f4;font-family:"Segoe UI","Yu Gothic UI","Meiryo",sans-serif;-webkit-font-smoothing:antialiased}
+.glow{position:absolute;right:-120px;top:-60px;width:820px;height:620px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,106,31,.34),transparent)}
+.glow2{position:absolute;left:-200px;bottom:-260px;width:700px;height:500px;border-radius:50%;background:radial-gradient(closest-side,rgba(90,169,255,.10),transparent)}
+.mon{position:absolute;right:84px;top:118px;width:440px;height:262px}
+.halo{position:absolute;inset:-26px;border-radius:30px;background:#ff6a1f;filter:blur(40px);opacity:.62}
+.screen{position:absolute;inset:0;border-radius:12px;background:rgba(6,7,9,.9);border:1.5px solid rgba(255,255,255,.1);padding:46px 30px;font-family:"Cascadia Code",Consolas,monospace;font-size:19px;line-height:1.8;color:#c9cfda;overflow:hidden}
+.screen::before{content:"";position:absolute;left:0;right:0;top:0;height:30px;border-bottom:1px solid #16191f}
+.screen::after{content:"";position:absolute;inset:0;background:linear-gradient(125deg,rgba(255,255,255,.07),transparent 40%)}
+.dots{position:absolute;left:14px;top:10px;display:flex;gap:6px}.dots b{width:10px;height:10px;border-radius:50%;background:#252a33}
+.p{color:#858d9b}.hl{color:#ff6a1f}
+.cur{display:inline-block;width:11px;height:21px;vertical-align:-4px;background:#c9cfda}
+.stand{position:absolute;right:274px;top:380px;width:60px;height:34px;background:#1b1f26;clip-path:polygon(25% 0,75% 0,85% 100%,15% 100%)}
+.copy{position:absolute;left:80px;top:96px;width:560px}
+.name{font-family:"Cascadia Code",Consolas,monospace;font-size:21px;color:#a2a9b6;display:flex;align-items:center;gap:12px;margin-bottom:34px}
+.name i{width:22px;height:14px;border-radius:3px;border:2.5px solid #ff6a1f}
+h1{font-size:{{size}};line-height:1.15;letter-spacing:-.03em;font-weight:800}
+h1 em{font-style:normal;position:relative;white-space:nowrap}
+h1 em::after{content:"";position:absolute;left:.02em;right:.02em;bottom:.02em;height:.085em;border-radius:2px;background:#ff6a1f;box-shadow:0 0 22px 2px #ff6a1f}
+.sub{margin-top:26px;font-size:23px;color:#a2a9b6;line-height:1.55}
+.strip{position:absolute;left:80px;right:80px;bottom:62px;display:flex;gap:18px}
+.seg{flex:1}
+.seg .leds{display:flex;gap:4px}
+.seg .leds i{flex:1;height:12px;border-radius:2px;background:var(--c);box-shadow:0 0 12px var(--c)}
+.seg span{display:block;margin-top:12px;font-size:17px;font-weight:600;color:#eef0f4}
+.seg small{font-family:"Cascadia Code",Consolas,monospace;font-size:14px;color:var(--c);margin-left:8px;font-weight:400}
+:lang(en) .seg small{display:none}
+</style>
+</head>
+<body>
+<div class="glow"></div><div class="glow2"></div>
+<div class="mon"><div class="halo"></div><div class="screen"><div class="dots"><b></b><b></b><b></b></div>{{term}}</div></div>
+<div class="stand"></div>
+<div class="copy">
+  <div class="name"><i></i>claude-synclight-led</div>
+  <h1>{{h1}}</h1>
+  <p class="sub">{{sub}}</p>
+</div>
+<div class="strip">
+  <div class="seg" style="--c:#ff6a1f"><div class="leds">{{leds}}</div><span>{{st_working}}<small>working</small></span></div>
+  <div class="seg" style="--c:#ffd21a"><div class="leds">{{leds}}</div><span>{{st_waiting}}<small>waiting</small></span></div>
+  <div class="seg" style="--c:#22d36b"><div class="leds">{{leds}}</div><span>{{st_done}}<small>done</small></span></div>
+  <div class="seg" style="--c:#5aa9ff"><div class="leds">{{leds}}</div><span>{{st_idle}}<small>idle</small></span></div>
+</div>
+</body>
+</html>
