@@ -7,6 +7,9 @@ import os
 import subprocess
 from pathlib import Path
 
+VERSION = "1.0.0"  # 版番号はここだけに書く。上げた PR を main にマージすると Release が作られる
+
+
 def set_home(path):
     """設定・状態ファイルの置き場所を決める（テストでは一時フォルダに差し替える）。"""
     global HOME, SESSIONS, CONFIG, STOP_FLAG, LOG, KILLED_MARK

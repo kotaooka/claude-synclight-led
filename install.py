@@ -4,6 +4,7 @@
   python install.py --takeover    Claude作業中はSyncLightを自動で終了し、終わったら起動し直す
   python install.py --no-takeover 上の自動切り替えをやめる
   python install.py --uninstall   フックを削除して常駐プログラムを止める
+  python install.py --version     版番号を表示する
 最初のインストール前の ~/.claude/settings.json は settings.json.bak に残す（2 回目以降は上書きしない）。
 """
 import json
@@ -141,7 +142,9 @@ def uninstall():
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if "--uninstall" in args:
+    if "--version" in args:
+        print("claude-synclight-led v" + C.VERSION)
+    elif "--uninstall" in args:
         uninstall()
     else:
         install(True if "--takeover" in args else False if "--no-takeover" in args else None)

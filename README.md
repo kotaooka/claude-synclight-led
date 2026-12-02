@@ -50,7 +50,7 @@ python install.py --takeover
 - フックはインストールに使った Python のフルパスで登録されるので、`python` コマンドが PATH にない環境でも動きます。
 - このPCで動くすべての Claude Code セッション（CLI・デスクトップアプリの Code タブ・IDE 拡張）に適用されます。新しく開いたセッションから有効になります。
 - クラウドで動くセッション（claude.ai/code のクラウド環境など）は、このPCのUSBに届かないため対象外です。
-- 更新するときは `git pull` してから、もう一度 `python install.py` を実行してください。
+- 更新するときは `git pull` してから、もう一度 `python install.py` を実行してください。入っている版は `python install.py --version` で、各版の変更点は [Releases](https://github.com/kotaooka/claude-synclight-led/releases) で確かめられます。
 
 アンインストール:
 
@@ -94,7 +94,7 @@ python examples/rainbow.py          # 虹のデモ
 python -m unittest discover -s tests
 ```
 
-テストは LED・実際の設定ファイル・SyncLight に触りません。冒頭のイラストは `python docs/make_figures.py` で作り直せます（色は既定の設定と同じ）。GitHub Actions で、PR ごとに Windows（Python 3.8 と最新版）のテストと、秘密情報の漏れの検査が走ります。
+テストは LED・実際の設定ファイル・SyncLight に触りません。冒頭のイラストは `python docs/make_figures.py` で作り直せます（色は既定の設定と同じ）。GitHub Actions で、PR ごとに Windows（Python 3.8 と最新版）のテストと、秘密情報の漏れの検査が走ります。版番号は `slcommon.py` の `VERSION` の 1 か所にあり、上げた PR を main にマージすると、そのタグと Release が自動で作られます。
 
 ## プロトコル
 
