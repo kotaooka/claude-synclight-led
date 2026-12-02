@@ -1,6 +1,6 @@
 # claude-synclight-led
 
-[English](README.en.md)
+[English](README.en.md) ・ [紹介ページ](https://kotaooka.github.io/claude-synclight-led/)
 
 [Claude Code](https://claude.com/claude-code) の動作状況を、Robobloq の [**SyncLight**](https://quiklight.robobloq.com/sync-lights) 対応 LED テープ（モニター背面ライトなど）に表示します。
 
@@ -94,7 +94,7 @@ python examples/rainbow.py          # 虹のデモ
 python -m unittest discover -s tests
 ```
 
-テストは LED・実際の設定ファイル・SyncLight に触りません。冒頭のイラストは `python docs/make_figures.py` で作り直せます（色は既定の設定と同じ）。GitHub Actions で、PR ごとに Windows（Python 3.8 と最新版）のテストと、秘密情報の漏れの検査が走ります。版番号は `slcommon.py` の `VERSION` の 1 か所にあり、上げた PR を main にマージすると、そのタグと Release が自動で作られます。
+テストは LED・実際の設定ファイル・SyncLight に触りません。冒頭のイラストは `python docs/make_figures.py` で作り直せます（色は既定の設定と同じ）。[紹介ページ](https://kotaooka.github.io/claude-synclight-led/)は `docs/_page.html` のひな形から `python docs/make_pages.py` で日本語・英語の 2 枚を作ります（文言は `make_pages.py` の中）。GitHub Actions で、PR ごとに Windows（Python 3.8 と最新版）のテストと、秘密情報の漏れの検査が走ります。版番号は `slcommon.py` の `VERSION` の 1 か所にあり、上げた PR を main にマージすると、そのタグと Release が自動で作られます。
 
 ## プロトコル
 
