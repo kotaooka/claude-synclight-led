@@ -21,7 +21,7 @@
   --accent:#ff7a2e;
   --glow:var(--working);
   --radius:16px;
-  --sans:"Inter","Segoe UI","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  --sans:"Segoe UI","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",system-ui,sans-serif;
   --mono:"Cascadia Code","JetBrains Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
 }
 *{box-sizing:border-box}
@@ -120,6 +120,10 @@ h3{font-size:18px;margin:0 0 8px;letter-spacing:-.01em}
 
 .icon{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent);margin-bottom:18px}
 .icon svg{width:22px;height:22px}
+.card:has(.icon){display:grid;grid-template-columns:auto 1fr;column-gap:14px;align-items:center}
+.card:has(.icon) .icon{margin:0}
+.card:has(.icon) h3{margin:0}
+.card:has(.icon) p{grid-column:1/-1;margin-top:14px}
 
 /* flow */
 .flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;align-items:stretch;gap:0}
