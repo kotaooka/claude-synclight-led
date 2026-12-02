@@ -1,6 +1,6 @@
 # claude-synclight-led
 
-[日本語](README.md)
+[日本語](README.md) · [Project page (Japanese)](https://kotaooka.github.io/claude-synclight-led/)
 
 Show the status of [Claude Code](https://claude.com/claude-code) on a Robobloq [**SyncLight**](https://quiklight.robobloq.com/sync-lights) LED strip (e.g. a monitor backlight).
 

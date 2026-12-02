@@ -1,6 +1,6 @@
 # claude-synclight-led
 
-[English](README.en.md)
+[English](README.en.md) ・ [紹介ページ](https://kotaooka.github.io/claude-synclight-led/)
 
 [Claude Code](https://claude.com/claude-code) の動作状況を、Robobloq の [**SyncLight**](https://quiklight.robobloq.com/sync-lights) 対応 LED テープ（モニター背面ライトなど）に表示します。
 
