@@ -4,12 +4,22 @@ docs/_page.html のひな形に日本語・英語の文言を差し込み、
 docs/index.html（日本語）と docs/en/index.html（英語）を書き出す。
 
     python docs/make_pages.py
+
+--og を付けると、SNS でシェアしたときの画像（docs/og.ja.png・docs/og.en.png、1200×630）も
+docs/_og.html から作り直す。Microsoft Edge か Google Chrome のヘッドレス表示で撮る。
+
+    python docs/make_pages.py --og
 """
 import json
 import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+SITE = "https://kotaooka.github.io/claude-synclight-led/"
 LEDS = "".join('<i style="--n:%d"></i>' % n for n in range(24))
 
 
@@ -25,6 +35,16 @@ def specs(items):
 JA = {
     "lang": "ja",
     "out": "index.html",
+    "url": SITE,
+    "og_locale": "ja_JP",
+    "og_image": SITE + "og.ja.png",
+    "og_alt": "モニターの背面ライトが Claude Code の状態に合わせて光る様子と、作業中・許可待ち・完了・待機の 4 色",
+    "og": {
+        "h1": "Claude の作業を、<br><em>背面ライト</em>で知る。",
+        "size": "60px",
+        "sub": "作業中・許可待ち・完了を、<br>モニター裏の LED の色で。",
+        "term": '<span class="p">&gt;</span> テストを直して<br><span class="hl">●</span> Edit(tests/…)<br><span class="hl">✻ 作業中…</span> <span class="cur"></span>',
+    },
     "title": "claude-synclight-led — Claude Code の状態をモニターの背面ライトに",
     "description": "Claude Code の作業中・許可待ち・完了を、SyncLight 対応の LED テープの色で知らせる Windows 用ツール。Python 標準ライブラリだけで動きます。",
     "redirect": "try{if(!localStorage.getItem('lang')&&!/^ja(-|$)/i.test(navigator.language||''))location.replace('en/')}catch(e){}",
@@ -96,6 +116,16 @@ JA = {
 EN = {
     "lang": "en",
     "out": os.path.join("en", "index.html"),
+    "url": SITE + "en/",
+    "og_locale": "en_US",
+    "og_image": SITE + "og.en.png",
+    "og_alt": "A monitor backlight glowing with Claude Code's state, and the four colors for working, waiting, done and idle",
+    "og": {
+        "h1": "See what Claude<br>is doing, in your<br><em>backlight</em>.",
+        "size": "58px",
+        "sub": "Working, waiting or done,<br>in the LEDs behind your monitor.",
+        "term": '<span class="p">&gt;</span> fix the tests<br><span class="hl">●</span> Edit(tests/…)<br><span class="hl">✻ Working…</span> <span class="cur"></span>',
+    },
     "title": "claude-synclight-led — Claude Code status on your monitor backlight",
     "description": "A Windows tool that shows whether Claude Code is working, waiting for permission, or done on a SyncLight LED strip. Pure Python standard library.",
     "redirect": "try{if(!localStorage.getItem('lang')&&/^ja(-|$)/i.test(navigator.language||''))location.replace('../')}catch(e){}",
@@ -168,11 +198,50 @@ EN = {
 def render(template, strings):
     values = dict(strings)
     values["leds"] = LEDS
+    values.pop("og")
     values["term_json"] = json.dumps(values.pop("term"), ensure_ascii=False)
     values["copied_json"] = json.dumps(values["copied"], ensure_ascii=False)
     out = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], template)
     out = re.sub(r"<!-- docs/make_pages\.py.*?-->\n", "", out, count=1)
     return out
+
+
+def find_browser():
+    candidates = [
+        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+    ]
+    for name in ("msedge", "chrome", "google-chrome", "chromium"):
+        found = shutil.which(name)
+        if found:
+            candidates.append(found)
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return path
+    sys.exit("Microsoft Edge か Google Chrome が見つかりません")
+
+
+def make_og(strings):
+    with open(os.path.join(HERE, "_og.html"), encoding="utf-8") as f:
+        template = f.read()
+    values = dict(strings["og"])
+    for key in ("lang", "st_working", "st_waiting", "st_done", "st_idle"):
+        values[key] = strings[key]
+    values["leds"] = "<i></i>" * 12
+    html = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], template)
+    out = os.path.join(HERE, "og.%s.png" % strings["lang"])
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, "og.html")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write(html)
+        subprocess.run([
+            find_browser(), "--headless=new", "--disable-gpu", "--hide-scrollbars",
+            "--force-device-scale-factor=1", "--window-size=1200,630",
+            "--user-data-dir=" + os.path.join(tmp, "profile"),
+            "--screenshot=" + out, "file:///" + src.replace(os.sep, "/"),
+        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    print("wrote", os.path.relpath(out, HERE))
 
 
 def main():
@@ -184,6 +253,8 @@ def main():
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(render(template, strings))
         print("wrote", os.path.relpath(path, HERE))
+        if "--og" in sys.argv[1:]:
+            make_og(strings)
 
 
 if __name__ == "__main__":
