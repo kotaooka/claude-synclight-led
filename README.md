@@ -35,7 +35,7 @@ flowchart TB
 ## 必要なもの
 
 - Windows 10 / 11
-- Python 3.8 以上（追加パッケージ不要。`ctypes` で Windows の HID API を直接呼びます）
+- Python 3.8 以上（追加パッケージ不要。`ctypes` で Windows の HID API を直接呼びます）。設定画面には tkinter（python.org の Python に標準で入っています）を使います
 - USB HID 接続の SyncLight 対応ライト（VID `1A86` / PID `FE07`）
 
 ## インストール
@@ -73,6 +73,7 @@ LED は SyncLight アプリと取り合いになるため、次の 2 つのモ�
 
 - **Claude 連動をオフ**にすると、Claude が動いていても LED を消したままにします。
 - **夜は光らせない**をオンにすると、決めた時間帯（例：23:00〜7:00、日付をまたいでも可）は許可待ちも含めて LED を消します。開始と終了が同じ時刻なら消灯しません。
+- 設定画面の「バージョン」欄で、新しい版が出ていないか確かめられます（開いたときと「更新を確かめる」を押したとき）。知らせるだけで、更新は `git pull` してから `python install.py` で行います。
 - 消灯中は、自動切り替え（`--takeover`）がオンでも SyncLight アプリを終了させません。SyncLight アプリが動いている間は、アプリ側の光り方のままです。
 
 設定は `~/.claude/synclight/config.json` に保存されます。直接編集しても 5 秒以内に反映されます。
@@ -119,6 +120,7 @@ HID には report ID `0x00` を前置し、64 バイトずつ書き込みます�
 - 非公式ツールです。Robobloq とは関係ありません。
 - 動作確認は 54 灯のモニター背面ライト 1 台のみです（[使用した製品](https://ja.aliexpress.com/item/1005009023785106.html)）。
 - 使用は自己責任でお願いします。
+- 外部への通信は、設定画面での更新の確認だけです。GitHub の API（`api.github.com/repos/kotaooka/claude-synclight-led/releases/latest`）に最新の版番号を問い合わせます。設定や Claude の状態は送りません（GitHub には PC の IP アドレスと、版番号を入れた User-Agent が届きます）。
 
 ## License
 

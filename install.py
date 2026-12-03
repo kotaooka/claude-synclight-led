@@ -116,6 +116,14 @@ def run_powershell(script, env):
                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=C.NO_WINDOW)
 
 
+def has_tkinter():
+    try:
+        import tkinter  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 def make_shortcut():
     """設定画面をスタートメニューに登録する。失敗してもインストールは続ける。"""
     exe = Path(sys.executable)
@@ -127,6 +135,9 @@ def make_shortcut():
         run_powershell(SHORTCUT_PS, {"SL_LNK": str(lnk), "SL_TARGET": str(pythonw if pythonw.exists() else exe),
                                      "SL_ARGS": f'-I "{script}"', "SL_DIR": str(C.HOME)})
         say(f"スタートメニューに登録しました: {lnk.stem}")
+        if not has_tkinter():  # 無いと pythonw は何も表示せずに終わる
+            say("この Python には tkinter が入っていないため、設定画面は開けません。"
+                "Python のインストーラーで「tcl/tk and IDLE」を入れてください（LED の表示には影響しません）")
     except (OSError, subprocess.SubprocessError) as e:
         say(f"スタートメニューに登録できませんでした（python \"{script}\" で開けます）: {e}")
 

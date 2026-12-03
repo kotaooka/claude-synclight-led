@@ -35,7 +35,7 @@ flowchart TB
 ## Requirements
 
 - Windows 10 / 11
-- Python 3.8+ (no extra packages; it calls the Windows HID API through `ctypes`)
+- Python 3.8+ (no extra packages; it calls the Windows HID API through `ctypes`). The settings window uses tkinter, which python.org Python includes by default
 - A SyncLight light connected over USB HID (VID `1A86` / PID `FE07`)
 
 ## Install
@@ -73,6 +73,7 @@ Open the settings window from **Claude SyncLight 設定** in the Start menu (or 
 
 - With the **Claude link off**, the LEDs stay dark even while Claude is working.
 - With **night hours** on, the LEDs stay dark during that time (e.g. 23:00–07:00; ranges past midnight work), even for permission prompts. If start and end are the same, nothing is turned off.
+- The バージョン (Version) box in the settings window tells you when a newer version is out (checked when the window opens and when you press 更新を確かめる). It only tells you; update with `git pull` and `python install.py`.
 - While the LEDs are off, the SyncLight app is not closed, even with `--takeover`. While the SyncLight app is running, it keeps its own lighting.
 
 Settings are saved to `~/.claude/synclight/config.json`. Editing that file directly also takes effect within 5 seconds.
@@ -119,6 +120,7 @@ Each HID write is prefixed with report ID `0x00` and split into 64-byte chunks. 
 - Unofficial tool, not affiliated with Robobloq.
 - Tested only with one 54-LED monitor backlight ([product used](https://ja.aliexpress.com/item/1005009023785106.html)).
 - Use at your own risk.
+- The only network access is the update check in the settings window. It asks the GitHub API (`api.github.com/repos/kotaooka/claude-synclight-led/releases/latest`) for the latest version. No settings or Claude state are sent (GitHub sees your IP address and a User-Agent with the version number).
 
 ## License
 

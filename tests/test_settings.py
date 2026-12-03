@@ -39,11 +39,31 @@ class FormTest(TempHomeTestCase):
     def test_bad_numbers_are_rejected(self):
         cfg = C.load_config()
         for key, bad in (("lamps", "0"), ("lamps", "254"), ("lamps", "abc"), ("lamps", "1.5"),
-                         ("done_seconds", "-1"), ("done_seconds", "")):
+                         ("done_seconds", "-1"), ("done_seconds", ""), ("done_seconds", "nan")):
             form = S.form_values(cfg)
             form[key] = bad
             with self.assertRaises(ValueError, msg=(key, bad)):
                 S.apply_form(cfg, form)
+
+    def test_values_load_config_accepts_round_trip_unchanged(self):
+        # 画面を開いて何も変えずに閉じても「保存しますか？」と聞かない（レビューの指摘 1）
+        C.CONFIG.write_text(json.dumps({"done_seconds": 0.5, "night": {"start": "23:15"}}), encoding="utf-8")
+        cfg = C.load_config()
+        self.assertFalse(S.has_changes(cfg, S.form_values(cfg)))
+        C.CONFIG.write_text(json.dumps({"done_seconds": 100000}), encoding="utf-8")
+        cfg = C.load_config()
+        self.assertFalse(S.has_changes(cfg, S.form_values(cfg)))
+        form = S.form_values(cfg)
+        form["lamps"] = "60"
+        self.assertTrue(S.has_changes(cfg, form))
+        form["lamps"] = "abc"
+        self.assertTrue(S.has_changes(cfg, form))  # 読めない値も「変更あり」として保存時に知らせる
+
+    def test_time_choices_include_off_grid_value(self):
+        self.assertEqual(S.time_choices("23:15")[:2], ["00:00", "00:30"])
+        self.assertIn("23:15", S.time_choices("23:15"))
+        self.assertEqual(S.time_choices("23:15"), sorted(S.time_choices("23:15")))
+        self.assertEqual(S.time_choices("23:00"), S.TIMES)
 
     def test_time_choices(self):
         self.assertEqual(len(S.TIMES), 48)

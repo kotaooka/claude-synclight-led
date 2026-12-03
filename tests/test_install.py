@@ -151,6 +151,16 @@ class ShortcutTest(InstallerTestCase):
         I.uninstall()
         self.assertFalse(lnk.exists())
 
+    def test_missing_tkinter_is_warned(self):
+        said = []
+        I.say = said.append
+        old = I.has_tkinter
+        I.has_tkinter = lambda: False
+        self.addCleanup(setattr, I, "has_tkinter", old)
+        self.write({})
+        I.install(None)
+        self.assertTrue(any("tkinter" in m for m in said), said)
+
     def test_shortcut_failure_does_not_stop_install(self):
         def broken(script, env):
             raise OSError("powershell missing")

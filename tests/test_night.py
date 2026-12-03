@@ -121,6 +121,24 @@ class DaemonBlackoutTest(TempHomeTestCase):
         d.safe_step(now + 6)  # 設定は 5 秒ごとに読み直す
         self.assertEqual(len(w.launches), 1)
 
+    def test_daemon_does_not_overwrite_settings_saved_meanwhile(self):
+        # 設定画面で保存した直後に SyncLight を終了させても、保存した設定を古い値で戻さない（レビューの指摘 2）
+        self.config(takeover=True)
+        d, w = make_daemon(self, running=True)
+        now = time.time()
+        d.safe_step(now)  # ここで設定を読む。次に読み直すのは 5 秒後
+        cfg = C.load_config()
+        cfg["night"] = {"enabled": True, "start": "01:00", "end": "02:00"}
+        cfg["colors"]["working"] = [1, 2, 3]
+        C.save_config(cfg)  # 常駐プログラムはまだ読み直していない
+        H.write_state(C.SESSIONS / "a.json", "working")
+        d.safe_step(now + 1)
+        self.assertEqual(w.kills, 1)
+        got = C.load_config()
+        self.assertEqual(got["night"]["start"], "01:00")
+        self.assertEqual(got["colors"]["working"], [1, 2, 3])
+        self.assertEqual(got["synclight_exe"], r"C:\SyncLight\SyncLight.exe")
+
     def test_daemon_still_exits_without_sessions(self):
         self.config(enabled=False)
         d, w = make_daemon(self)

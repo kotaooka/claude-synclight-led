@@ -176,7 +176,10 @@ class Daemon:
                 C.KILLED_MARK.write_text(self.killed_path, encoding="utf-8")
                 if path and path != self.cfg.get("synclight_exe"):
                     self.cfg["synclight_exe"] = path
-                    C.save_config({k: v for k, v in self.cfg.items()})
+                    # 読み直してから書く。設定画面で保存した直後でも、その値を古い値で戻さない
+                    fresh = C.load_config()
+                    fresh["synclight_exe"] = path
+                    C.save_config(fresh)
                 log(f"SyncLightを終了: {path}")
             self.last_rgb = None
         if self.killed_path and not active:  # 完了表示が終わったらすぐSyncLightに戻す

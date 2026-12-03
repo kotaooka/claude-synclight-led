@@ -8,8 +8,12 @@
 import ctypes
 import datetime
 import json
+import queue
+import re
 import sys
+import threading
 import time
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -17,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import slcommon as C  # noqa: E402
 
 REPO = "https://github.com/kotaooka/claude-synclight-led"
+LATEST_API = "https://api.github.com/repos/kotaooka/claude-synclight-led/releases/latest"
 TIMES = ["%02d:%02d" % (h, m) for h in range(24) for m in (0, 30)]
 STATES = [("working", "作業中"), ("waiting", "許可待ち"), ("done", "完了"), ("idle", "待機")]
 
@@ -40,6 +45,11 @@ def form_values(cfg):
         "lamps": str(cfg["lamps"]),
         "takeover": cfg["takeover"],
     }
+
+
+def time_choices(current):
+    """時刻の選択肢。設定の時刻が 30 分刻みでなくても、その位置から前後に動かせるよう入れる。"""
+    return TIMES if current in TIMES else sorted(TIMES + [current])
 
 
 def _int(text, name, lo, hi):
@@ -67,10 +77,21 @@ def apply_form(cfg, form):
         if rgb is None:
             raise ValueError("色が読めません: " + str(form["colors"][k]))
         new["colors"][k] = rgb
-    new["done_seconds"] = _int(form["done_seconds"], "完了を表示する秒数", 0, 86400)
+    n = C._number(form["done_seconds"])  # load_config と同じく、0 以上の数なら受け付ける
+    if n is None or n < 0:
+        raise ValueError("完了を表示する秒数は 0 以上の数で入れてください")
+    new["done_seconds"] = int(n) if n == int(n) else n
     new["lamps"] = _int(form["lamps"], "LED の灯数", 1, 253)
     new["takeover"] = bool(form["takeover"])
     return new
+
+
+def has_changes(cfg, form):
+    """保存していない変更があるか。読めない値があるときも True（保存のときに理由を出す）。"""
+    try:
+        return apply_form(cfg, form) != cfg
+    except ValueError:
+        return True
 
 
 def status(cfg, state, when):
@@ -89,6 +110,38 @@ def current_state(cfg, now):
     import synclight_daemon as D  # LED の DLL を読むので、画面を開くときだけ読む
     sessions = [D.resolve_interrupt(s) for s in D.read_sessions(now)]
     return D.overall_state(sessions, now, cfg)
+
+
+def parse_version(tag):
+    """"v1.2.0" か "1.2.0" を (1, 2, 0) に。読めなければ None。"""
+    m = re.fullmatch(r"\s*v?(\d+)\.(\d+)\.(\d+)\s*", tag) if isinstance(tag, str) else None
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def fetch_latest():
+    """GitHub の最新の Release を問い合わせる（外部への送信は README に書いている）。"""
+    req = urllib.request.Request(LATEST_API, headers={
+        "Accept": "application/vnd.github+json", "User-Agent": "claude-synclight-led/" + C.VERSION})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return json.loads(r.read(1 << 20).decode("utf-8"))
+
+
+def check_update(current, fetch=fetch_latest):
+    """(種類, 文言, 開くページ)。種類は newer・latest・error。"""
+    try:
+        data = fetch()
+        tag = data.get("tag_name") if isinstance(data, dict) else None
+        latest = parse_version(tag)
+        if latest is None:
+            raise ValueError("版番号が読めません: %r" % (tag,))
+    except Exception:  # 通信・応答の形のどの失敗でも、画面には同じ文言を出す
+        return "error", "更新を確かめられませんでした", REPO + "/releases"
+    if latest <= parse_version(current):
+        return "latest", "最新です", REPO + "/releases"
+    url = data.get("html_url")
+    if not (isinstance(url, str) and url.startswith(REPO + "/")):
+        url = REPO + "/releases"  # GitHub のこのリポジトリのページ以外は開かない
+    return "newer", "v%d.%d.%d があります" % latest, url
 
 
 # ---------------- 画面 ----------------
@@ -135,6 +188,7 @@ class App:
         root.update_idletasks()
         self._dark_title_bar()
         self.refresh()
+        self.check_update()
 
     def px(self, n):
         return int(round(n * self.scale))
@@ -151,6 +205,8 @@ class App:
         s.configure("Dim.TLabel", background=CARD, foreground=DIM, font=(FONT, 9))
         s.configure("H.TLabel", background=BG, foreground=DIM, font=(FONT, 9, "bold"))
         s.configure("Foot.TLabel", background=BG, foreground=DIM, font=(FONT, 9))
+        s.configure("New.TLabel", background=CARD, foreground=ACC, font=(FONT, 10, "bold"))
+        s.configure("Link.TLabel", background=CARD, foreground=ACC, font=(FONT, 9, "underline"))
         off, on = _check_images(self.tk, self.px(16))
         self._imgs = (off, on)
         s.element_create("Dark.indicator", "image", off, ("selected", on),
@@ -208,10 +264,10 @@ class App:
         self.check(f, "night_enabled", "この時間は消灯する（許可待ちも光らせない）", form["night_enabled"],
                    row=0, column=0, columnspan=4)
         ttk.Label(f, text="開始", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=(8, 0))
-        self.start = self.spin(f, "start", form["start"], values=TIMES, width=6, wrap=True, state="readonly")
+        self.start = self.spin(f, "start", form["start"], values=time_choices(form["start"]), width=6, wrap=True, state="readonly")
         self.start.grid(row=1, column=1, padx=(8, 18), pady=(8, 0), sticky="w")
         ttk.Label(f, text="終了", style="Card.TLabel").grid(row=1, column=2, sticky="w", pady=(8, 0))
-        self.end = self.spin(f, "end", form["end"], values=TIMES, width=6, wrap=True, state="readonly")
+        self.end = self.spin(f, "end", form["end"], values=time_choices(form["end"]), width=6, wrap=True, state="readonly")
         self.end.grid(row=1, column=3, padx=8, pady=(8, 0), sticky="w")
         f.columnconfigure(4, weight=1)
 
@@ -241,15 +297,53 @@ class App:
                    row=2, column=0, columnspan=2, pady=(6, 0))
         f.columnconfigure(0, weight=1)
 
+        # バージョンと更新の確認
+        f = self.section("バージョン")
+        ttk.Label(f, text="v" + C.VERSION, style="Card.TLabel").grid(row=0, column=0, sticky="w")
+        self.update_label = ttk.Label(f, style="Dim.TLabel")
+        self.update_label.grid(row=0, column=1, sticky="w", padx=(10, 0))
+        self.update_button = ttk.Button(f, text="更新を確かめる", command=self.check_update)
+        self.update_button.grid(row=0, column=2, sticky="e")
+        self.update_hint = ttk.Label(f, style="Dim.TLabel", wraplength=self.px(330), justify="left")
+        self.update_link = ttk.Label(f, text="Release のページを開く", style="Link.TLabel", cursor="hand2")
+        self.update_link.bind("<Button-1>", lambda e: webbrowser.open(self.update_url))
+        self.update_url = REPO + "/releases"
+        f.columnconfigure(1, weight=1)
+        self.updates = queue.Queue()
+
         # ボタン
         bar = ttk.Frame(self.root)
         bar.pack(fill="x", padx=16, pady=(16, 14))
-        link = ttk.Label(bar, text="v%s ・ GitHub" % C.VERSION, style="Foot.TLabel", cursor="hand2")
+        link = ttk.Label(bar, text="GitHub", style="Foot.TLabel", cursor="hand2")
         link.pack(side="left")
         link.bind("<Button-1>", lambda e: webbrowser.open(REPO))
         ttk.Button(bar, text="保存", style="Accent.TButton", command=self.save).pack(side="right")
         ttk.Button(bar, text="閉じる", command=self.close).pack(side="right", padx=8)
         self.update_enabled()
+
+    def check_update(self):
+        """別のスレッドで問い合わせ、結果は after で受け取る（tkinter は画面のスレッドからだけ触る）。"""
+        self.update_button.state(["disabled"])
+        self.update_label.configure(text="確かめています…", style="Dim.TLabel")
+        threading.Thread(target=lambda: self.updates.put(check_update(C.VERSION)), daemon=True).start()
+        self.root.after(100, self.show_update)
+
+    def show_update(self):
+        try:
+            kind, text, url = self.updates.get_nowait()
+        except queue.Empty:
+            self.root.after(100, self.show_update)
+            return
+        self.update_button.state(["!disabled"])
+        self.update_url = url
+        self.update_label.configure(text=text, style="New.TLabel" if kind == "newer" else "Dim.TLabel")
+        if kind == "newer":
+            self.update_hint.configure(text="入れたフォルダで git pull してから python install.py を実行すると更新できます。")
+            self.update_hint.grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
+            self.update_link.grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        else:
+            self.update_hint.grid_remove()
+            self.update_link.grid_remove()
 
     def _dark_title_bar(self):
         try:  # Windows 10 (20H1) 以降。効かなくても困らない
@@ -293,10 +387,7 @@ class App:
         self.root.after(1000, self.refresh)
 
     def changed(self):
-        try:
-            return apply_form(self.cfg, self.form()) != self.cfg
-        except ValueError:
-            return True
+        return has_changes(self.cfg, self.form())
 
     def save(self):
         from tkinter import messagebox
