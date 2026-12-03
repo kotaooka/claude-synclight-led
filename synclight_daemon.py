@@ -5,6 +5,7 @@
   作業中: オレンジがゆっくり明暗   待ち: 黄の点滅
   完了: 緑（done_seconds 秒）→ 待機: うす青   セッションなし: 消灯して終了
 """
+import datetime
 import json
 import math
 import sys
@@ -151,14 +152,20 @@ class Daemon:
             self.last_rgb = None
         sessions = [resolve_interrupt(s) for s in read_sessions(now)]
         state = overall_state(sessions, now, self.cfg)
-        active = state in ("working", "waiting", "done")
+        # 連動オフ・夜の消灯の間は、このツールの表示を消す。
+        # 夜は takeover がオンなら SyncLight アプリも止めて真っ暗にし、終了時刻に起動し直す。
+        # 連動オフは SyncLight アプリに返す（終了させていたら起動し直す）。
+        when = datetime.datetime.fromtimestamp(now)
+        night = C.night_now(self.cfg, when)
+        out = night or C.lights_out(self.cfg, when)
+        active = state in ("working", "waiting", "done") and not out
 
         # ---- SyncLight との共存 ----
         running = C.synclight_running()
         if not running:
             self.kill_failed_at = None  # 次に起動されたら、また終了を試してよい
         may_kill = self.kill_failed_at is None or now - self.kill_failed_at > KILL_RETRY_AFTER
-        if self.cfg["takeover"] and active and running and may_kill:
+        if self.cfg["takeover"] and (active or night) and running and may_kill:
             path = C.kill_synclight()
             for _ in range(6):  # 終了には少し時間がかかることがあるので、最大 3 秒待つ
                 self.sleep(0.5)
@@ -173,10 +180,13 @@ class Daemon:
                 C.KILLED_MARK.write_text(self.killed_path, encoding="utf-8")
                 if path and path != self.cfg.get("synclight_exe"):
                     self.cfg["synclight_exe"] = path
-                    C.save_config({k: v for k, v in self.cfg.items()})
+                    # 読み直してから書く。設定画面で保存した直後でも、その値を古い値で戻さない
+                    fresh = C.load_config()
+                    fresh["synclight_exe"] = path
+                    C.save_config(fresh)
                 log(f"SyncLightを終了: {path}")
             self.last_rgb = None
-        if self.killed_path and not active:  # 完了表示が終わったらすぐSyncLightに戻す
+        if self.killed_path and not active and not night:  # 完了表示が終わったらすぐSyncLightに戻す
             self.dev.close()
             ok, info = C.launch_synclight(self.cfg.get("synclight_exe") or self.killed_path)
             log(f"SyncLightを再起動: {info}" if ok else f"SyncLightを起動できませんでした: {info}")
@@ -187,7 +197,7 @@ class Daemon:
             self.dev.close()
             self.last_rgb = None
         else:
-            rgb = tuple(int(v) for v in self.render(state, now))
+            rgb = (0, 0, 0) if out else tuple(int(v) for v in self.render(state, now))
             if rgb != self.last_rgb or now - self.last_send > 3:
                 try:
                     self.dev.color(rgb)
@@ -202,7 +212,9 @@ class Daemon:
                 return None
         else:
             self.off_since = None
-        return 1 / FPS if state in ("working", "waiting") else 0.25
+        if night:
+            return 1.0
+        return 1 / FPS if active and state in ("working", "waiting") else 0.25
 
     def safe_step(self, now):
         """想定外の例外でも落ちずに記録して続ける（Issue #3）。同じエラーは 1 分に 1 回だけ記録する。"""

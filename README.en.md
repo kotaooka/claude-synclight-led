@@ -35,7 +35,7 @@ flowchart TB
 ## Requirements
 
 - Windows 10 / 11
-- Python 3.8+ (no extra packages; it calls the Windows HID API through `ctypes`)
+- Python 3.8+ (no extra packages; it calls the Windows HID API through `ctypes`). The settings window uses tkinter, which python.org Python includes by default
 - A SyncLight light connected over USB HID (VID `1A86` / PID `FE07`)
 
 ## Install
@@ -46,7 +46,7 @@ cd claude-synclight-led
 python install.py --takeover
 ```
 
-- Files are copied to `~/.claude/synclight/` and hooks are added to `~/.claude/settings.json` (the settings from before the first install are kept as `settings.json.bak` and never overwritten).
+- Files are copied to `~/.claude/synclight/`, the settings window is added to the Start menu (Claude SyncLight 設定), and hooks are added to `~/.claude/settings.json` (the settings from before the first install are kept as `settings.json.bak` and never overwritten).
 - Hooks use the full path of the Python that ran the installer, so they work even if `python` is not on PATH.
 - Applies to every Claude Code session on the PC (CLI, desktop app Code tab, IDE extensions), starting with newly opened sessions.
 - Cloud sessions (e.g. the claude.ai/code cloud environment) are not supported, since they cannot reach this PC's USB.
@@ -69,10 +69,20 @@ The SyncLight app and this tool both drive the strip, so there are two modes:
 
 ## Configuration
 
-Edit `~/.claude/synclight/config.json` (picked up within 5 seconds).
+Open the settings window from **Claude SyncLight 設定** in the Start menu (or run `python ~/.claude/synclight/synclight_settings.py`). The window is in Japanese. It lets you turn the Claude link on or off, set night hours, and change the state colors, how long green stays on, the number of LEDs and the automatic switching with the SyncLight app. Press 保存 (Save) and changes apply within 5 seconds (if a Claude session exists but the background process has stopped, saving starts it).
+
+- With the **Claude link off**, this tool stops driving the LEDs and leaves them to the SyncLight app (relaunching it if `--takeover` closed it).
+- With **night hours** on, the LEDs stay dark during that time (e.g. 23:00–07:00; ranges past midnight work), even for permission prompts. With `--takeover`, the SyncLight app is closed too so the strip goes fully dark, and relaunched when night hours end. If start and end are the same, nothing is turned off.
+  - The background process only runs while a Claude session exists, so if night starts with no session at all, the SyncLight app can't be closed.
+- 初期の色に戻す (Reset colors) puts the four colors back to the defaults (applied when you save).
+- The バージョン (Version) box in the settings window tells you when a newer version is out (checked when the window opens and when you press 更新を確かめる). It only tells you; update with `git pull` and `python install.py`.
+
+Settings are saved to `~/.claude/synclight/config.json`. Editing that file directly also takes effect within 5 seconds.
 
 | Key | Default | Meaning |
 |---|---|---|
+| `enabled` | `true` | Turn the Claude link on or off |
+| `night` | `{"enabled": false, "start": "23:00", "end": "07:00"}` | Night hours with the LEDs off (`HH:MM`, PC local time) |
 | `lamps` | `54` | Number of LEDs |
 | `takeover` | `false` | Automatic switching described above |
 | `done_seconds` | `180` | How long to show green after a response |
@@ -111,6 +121,7 @@ Each HID write is prefixed with report ID `0x00` and split into 64-byte chunks. 
 - Unofficial tool, not affiliated with Robobloq.
 - Tested only with one 54-LED monitor backlight ([product used](https://ja.aliexpress.com/item/1005009023785106.html)).
 - Use at your own risk.
+- The only network access is the update check in the settings window. It asks the GitHub API (`api.github.com/repos/kotaooka/claude-synclight-led/releases/latest`) for the latest version. No settings or Claude state are sent (GitHub sees your IP address and a User-Agent with the version number).
 
 ## License
 

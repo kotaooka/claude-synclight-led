@@ -35,7 +35,7 @@ flowchart TB
 ## 必要なもの
 
 - Windows 10 / 11
-- Python 3.8 以上（追加パッケージ不要。`ctypes` で Windows の HID API を直接呼びます）
+- Python 3.8 以上（追加パッケージ不要。`ctypes` で Windows の HID API を直接呼びます）。設定画面には tkinter（python.org の Python に標準で入っています）を使います
 - USB HID 接続の SyncLight 対応ライト（VID `1A86` / PID `FE07`）
 
 ## インストール
@@ -46,7 +46,7 @@ cd claude-synclight-led
 python install.py --takeover
 ```
 
-- ファイルは `~/.claude/synclight/` にコピーされ、`~/.claude/settings.json` にフックが追加されます（最初のインストール前の設定は `settings.json.bak` に残り、2 回目以降は上書きしません）。
+- ファイルは `~/.claude/synclight/` にコピーされ、スタートメニューに設定画面（Claude SyncLight 設定）が登録され、`~/.claude/settings.json` にフックが追加されます（最初のインストール前の設定は `settings.json.bak` に残り、2 回目以降は上書きしません）。
 - フックはインストールに使った Python のフルパスで登録されるので、`python` コマンドが PATH にない環境でも動きます。
 - このPCで動くすべての Claude Code セッション（CLI・デスクトップアプリの Code タブ・IDE 拡張）に適用されます。新しく開いたセッションから有効になります。
 - クラウドで動くセッション（claude.ai/code のクラウド環境など）は、このPCのUSBに届かないため対象外です。
@@ -69,10 +69,20 @@ LED は SyncLight アプリと取り合いになるため、次の 2 つのモ�
 
 ## 設定
 
-`~/.claude/synclight/config.json` を編集します（5秒以内に反映されます）。
+スタートメニューの **Claude SyncLight 設定** から、設定画面を開けます（`python ~/.claude/synclight/synclight_settings.py` でも開けます）。Claude 連動のオン／オフ、夜に消灯する時間帯、状態の色、完了の表示秒数、灯数、SyncLight アプリとの自動切り替えを変えられ、「保存」すると 5 秒以内に反映されます（Claude のセッションがあるのに常駐プログラムが止まっていたら、保存のときに起動します）。
+
+- **Claude 連動をオフ**にすると、このツールは LED を光らせず、SyncLight アプリに任せます（自動切り替えで終了させていたら起動し直します）。
+- **夜は光らせない**をオンにすると、決めた時間帯（例：23:00〜7:00、日付をまたいでも可）は許可待ちも含めて LED を消します。自動切り替え（`--takeover`）がオンなら SyncLight アプリも終了させて真っ暗にし、終了時刻に起動し直します。開始と終了が同じ時刻なら消灯しません。
+  - 常駐プログラムは Claude のセッションがあるときだけ動くので、セッションが一つも無いまま夜になったときは SyncLight アプリを止められません。
+- 「初期の色に戻す」で 4 色を初期値に戻せます（保存を押すと反映）。
+- 設定画面の「バージョン」欄で、新しい版が出ていないか確かめられます（開いたときと「更新を確かめる」を押したとき）。知らせるだけで、更新は `git pull` してから `python install.py` で行います。
+
+設定は `~/.claude/synclight/config.json` に保存されます。直接編集しても 5 秒以内に反映されます。
 
 | キー | 初期値 | 内容 |
 |---|---|---|
+| `enabled` | `true` | Claude 連動のオン／オフ |
+| `night` | `{"enabled": false, "start": "23:00", "end": "07:00"}` | 夜に消灯する時間帯（時刻は `HH:MM`、PC の時刻で判定） |
 | `lamps` | `54` | LED の灯数 |
 | `takeover` | `false` | 上記の自動切り替え |
 | `done_seconds` | `180` | 完了（緑）を表示する秒数 |
@@ -111,6 +121,7 @@ HID には report ID `0x00` を前置し、64 バイトずつ書き込みます�
 - 非公式ツールです。Robobloq とは関係ありません。
 - 動作確認は 54 灯のモニター背面ライト 1 台のみです（[使用した製品](https://ja.aliexpress.com/item/1005009023785106.html)）。
 - 使用は自己責任でお願いします。
+- 外部への通信は、設定画面での更新の確認だけです。GitHub の API（`api.github.com/repos/kotaooka/claude-synclight-led/releases/latest`）に最新の版番号を問い合わせます。設定や Claude の状態は送りません（GitHub には PC の IP アドレスと、版番号を入れた User-Agent が届きます）。
 
 ## License
 

@@ -3,6 +3,7 @@ import io
 import json
 import sys
 import unittest
+from pathlib import Path
 
 from helpers import C, TempHomeTestCase
 import install as I
@@ -26,7 +27,15 @@ class InstallerTestCase(TempHomeTestCase):
         super().setUp()
         self.settings = self.tmp / "claude" / "settings.json"
         self.settings.parent.mkdir()
-        for name, value in (("SETTINGS", self.settings),):
+        self.ps_calls = []
+        self.start_menu = self.tmp / "Start Menu" / "Programs"
+
+        def fake_powershell(script, env):  # 本物のスタートメニューには触らない
+            self.ps_calls.append((script, env))
+            Path(env["SL_LNK"]).parent.mkdir(parents=True, exist_ok=True)
+            Path(env["SL_LNK"]).write_text("lnk", encoding="utf-8")
+        for name, value in (("SETTINGS", self.settings), ("START_MENU", self.start_menu),
+                            ("run_powershell", fake_powershell)):
             old = getattr(I, name)
             setattr(I, name, value)
             self.addCleanup(setattr, I, name, old)
@@ -123,6 +132,45 @@ class InstallTest(InstallerTestCase):
             I.install(None)
         self.assertEqual(self.settings.read_text(encoding="utf-8"), "{broken")
         self.assertFalse((C.HOME / "claude_hook.py").exists())
+
+
+class ShortcutTest(InstallerTestCase):
+    """設定画面をスタートメニューに登録し、アンインストールで消す（SPEC.md）。"""
+
+    def test_install_creates_and_uninstall_removes(self):
+        self.write({})
+        I.install(None)
+        lnk = self.start_menu / I.SHORTCUT_NAME
+        self.assertTrue(lnk.exists())
+        self.assertTrue((C.HOME / "synclight_settings.py").exists())
+        script, env = self.ps_calls[-1]
+        self.assertIn("CreateShortcut", script)
+        self.assertEqual(Path(env["SL_LNK"]), lnk)
+        self.assertIn(str(C.HOME / "synclight_settings.py"), env["SL_ARGS"])
+        self.assertTrue(env["SL_TARGET"].lower().endswith(("pythonw.exe", "python.exe")))
+        I.uninstall()
+        self.assertFalse(lnk.exists())
+
+    def test_missing_tkinter_is_warned(self):
+        said = []
+        I.say = said.append
+        old = I.has_tkinter
+        I.has_tkinter = lambda: False
+        self.addCleanup(setattr, I, "has_tkinter", old)
+        self.write({})
+        I.install(None)
+        self.assertTrue(any("tkinter" in m for m in said), said)
+
+    def test_shortcut_failure_does_not_stop_install(self):
+        def broken(script, env):
+            raise OSError("powershell missing")
+        old = I.run_powershell
+        I.run_powershell = broken
+        self.addCleanup(setattr, I, "run_powershell", old)
+        self.write({})
+        I.install(None)  # 例外で止まらない
+        self.assertEqual(set(self.read()["hooks"]), set(I.EVENTS))
+        I.uninstall()  # ショートカットが無くても止まらない
 
 
 class ConsoleEncodingTest(InstallerTestCase):
