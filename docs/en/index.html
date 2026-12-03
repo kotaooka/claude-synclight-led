@@ -198,6 +198,12 @@ h3{font-size:17px;margin:0;letter-spacing:-.01em;line-height:1.4}
 .feat h3 svg{width:20px;height:20px;color:var(--accent);flex:none}
 .feat p{margin:10px 0 0;color:var(--muted);font-size:14.5px}
 @media (max-width:640px){.feats{grid-template-columns:1fr}}
+/* config: settings window screenshot beside the table */
+.conf-grid{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:36px;align-items:start}
+.shot{margin:0}
+.shot img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);box-shadow:0 24px 60px -20px rgba(0,0,0,.7)}
+.shot figcaption{margin-top:12px;color:var(--muted);font-size:13.5px}
+@media (max-width:860px){.conf-grid{grid-template-columns:1fr}.shot{max-width:320px}}
 
 /* how */
 .pipe{list-style:none;margin:0;padding:0;position:relative}
@@ -360,6 +366,8 @@ footer nav{display:flex;gap:22px}
       <div class="feat"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>Starts and stops itself</h3><p>The hook starts the daemon on demand, and the daemon exits by itself once no sessions remain.</p></div>
       <div class="feat"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>No extra packages</h3><p>Only the standard library of Python 3.8+. It calls the Windows HID API directly through <code>ctypes</code>.</p></div>
       <div class="feat"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Keeps your settings</h3><p>The installer leaves your other hooks in <code>settings.json</code> alone and saves the original as <code>.bak</code> first.</p></div>
+      <div class="feat"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings window</h3><p>Open “Claude SyncLight 設定” from the Start menu to change colors, timings and the Claude link, and to check for a new version. The window is in Japanese.</p></div>
+      <div class="feat"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Dark at night</h3><p>Pick hours when the LEDs stay off, even for permission prompts. With takeover, the SyncLight app is closed too, and comes back in the morning.</p></div>
     </div>
   </div>
 </section>
@@ -414,6 +422,8 @@ footer nav{display:flex;gap:22px}
   <div class="wrap">
     <header class="sec-head reveal"><span class="num">06</span><h2>Configuration</h2><p>Change settings from “Claude SyncLight 設定” in the Start menu (the window is in Japanese). They live in <code>~/.claude/synclight/config.json</code>; direct edits also apply within 5 seconds.</p></header>
     <div class="reveal">
+      <div class="conf-grid">
+      <figure class="shot"><img src="../settings.png" width="388" height="763" loading="lazy" alt="The dark settings window, with boxes for the current state, the Claude link, night hours, state colors, other options and the version"><figcaption>The settings window (“Claude SyncLight 設定” in the Start menu, Japanese only)</figcaption></figure>
       <div class="tbl">
         <table>
           <thead><tr><th>Key</th><th>Default</th><th>Description</th></tr></thead>
@@ -427,6 +437,7 @@ footer nav{display:flex;gap:22px}
             <tr><td><code>debug</code></td><td>false</td><td>When <code>true</code>, logs the time of each hook call to <code>hook.log</code></td></tr>
           </tbody>
         </table>
+      </div>
       </div>
       <div class="terminal glass proto">
         <div class="top"><b></b><b></b><b></b><span>Protocol (range-fill command)</span></div>
