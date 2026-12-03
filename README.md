@@ -46,7 +46,7 @@ cd claude-synclight-led
 python install.py --takeover
 ```
 
-- ファイルは `~/.claude/synclight/` にコピーされ、`~/.claude/settings.json` にフックが追加されます（最初のインストール前の設定は `settings.json.bak` に残り、2 回目以降は上書きしません）。
+- ファイルは `~/.claude/synclight/` にコピーされ、スタートメニューに設定画面（Claude SyncLight 設定）が登録され、`~/.claude/settings.json` にフックが追加されます（最初のインストール前の設定は `settings.json.bak` に残り、2 回目以降は上書きしません）。
 - フックはインストールに使った Python のフルパスで登録されるので、`python` コマンドが PATH にない環境でも動きます。
 - このPCで動くすべての Claude Code セッション（CLI・デスクトップアプリの Code タブ・IDE 拡張）に適用されます。新しく開いたセッションから有効になります。
 - クラウドで動くセッション（claude.ai/code のクラウド環境など）は、このPCのUSBに届かないため対象外です。
@@ -69,10 +69,18 @@ LED は SyncLight アプリと取り合いになるため、次の 2 つのモ�
 
 ## 設定
 
-`~/.claude/synclight/config.json` を編集します（5秒以内に反映されます）。
+スタートメニューの **Claude SyncLight 設定** から、設定画面を開けます（`python ~/.claude/synclight/synclight_settings.py` でも開けます）。Claude 連動のオン／オフ、夜に消灯する時間帯、状態の色、完了の表示秒数、灯数、SyncLight アプリとの自動切り替えを変えられ、「保存」すると 5 秒以内に反映されます。
+
+- **Claude 連動をオフ**にすると、Claude が動いていても LED を消したままにします。
+- **夜は光らせない**をオンにすると、決めた時間帯（例：23:00〜7:00、日付をまたいでも可）は許可待ちも含めて LED を消します。開始と終了が同じ時刻なら消灯しません。
+- 消灯中は、自動切り替え（`--takeover`）がオンでも SyncLight アプリを終了させません。SyncLight アプリが動いている間は、アプリ側の光り方のままです。
+
+設定は `~/.claude/synclight/config.json` に保存されます。直接編集しても 5 秒以内に反映されます。
 
 | キー | 初期値 | 内容 |
 |---|---|---|
+| `enabled` | `true` | Claude 連動のオン／オフ |
+| `night` | `{"enabled": false, "start": "23:00", "end": "07:00"}` | 夜に消灯する時間帯（時刻は `HH:MM`、PC の時刻で判定） |
 | `lamps` | `54` | LED の灯数 |
 | `takeover` | `false` | 上記の自動切り替え |
 | `done_seconds` | `180` | 完了（緑）を表示する秒数 |

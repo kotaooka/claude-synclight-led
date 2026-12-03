@@ -4,10 +4,11 @@ import ctypes.wintypes as wt
 import json
 import math
 import os
+import re
 import subprocess
 from pathlib import Path
 
-VERSION = "1.0.0"  # 版番号はここだけに書く。上げた PR を main にマージすると Release が作られる
+VERSION = "1.1.0"  # 版番号はここだけに書く。上げた PR を main にマージすると Release が作られる
 
 
 def set_home(path):
@@ -30,6 +31,8 @@ DEFAULT_CONFIG = {
     "takeover": False,         # True: Claude作業中はSyncLightを終了し、終わったら起動し直す
     "done_seconds": 180,       # 完了(緑)を表示する秒数。その後は待機色
     "synclight_exe": "",       # SyncLight.exe のパス（空なら終了時に記録したものを使う）
+    "enabled": True,           # False: Claude と連動しない（LED を消したままにする）
+    "night": {"enabled": False, "start": "23:00", "end": "07:00"},  # この時間帯は LED を消す
     "colors": {
         "working": [255, 90, 20],
         "waiting": [255, 200, 0],
@@ -87,6 +90,33 @@ def _color(v):
     return None
 
 
+def _hhmm(v):
+    """"H:MM" か "HH:MM" を "HH:MM" に。読めなければ None。"""
+    if not isinstance(v, str):
+        return None
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", v)
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        return None
+    return "%02d:%02d" % (int(m.group(1)), int(m.group(2)))
+
+
+def lights_out(cfg, when):
+    """連動オフか、夜の消灯の時間帯（開始を含み、終了を含まない）なら True。when は datetime。"""
+    if not cfg.get("enabled", True):
+        return True
+    night = cfg.get("night") or {}
+    if not night.get("enabled"):
+        return False
+    to_min = lambda t: int(t[:2]) * 60 + int(t[3:])  # noqa: E731
+    start, end = to_min(night["start"]), to_min(night["end"])
+    now = when.hour * 60 + when.minute
+    if start == end:
+        return False
+    if start < end:
+        return start <= now < end
+    return now >= start or now < end  # 日付をまたぐ
+
+
 def load_config():
     """config.json を読み、型の違う値は補正するか既定値に戻す（Issue #3・#5）。"""
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
@@ -106,6 +136,16 @@ def load_config():
         cfg["done_seconds"] = max(0.0, n) if n != int(n) else max(0, int(n))
     if isinstance(user.get("synclight_exe"), str):
         cfg["synclight_exe"] = user["synclight_exe"]
+    if isinstance(user.get("enabled"), bool):
+        cfg["enabled"] = user["enabled"]
+    night = user.get("night")
+    if isinstance(night, dict):
+        if isinstance(night.get("enabled"), bool):
+            cfg["night"]["enabled"] = night["enabled"]
+        for k in ("start", "end"):
+            t = _hhmm(night.get(k))
+            if t is not None:
+                cfg["night"][k] = t
     colors = user.get("colors")
     if isinstance(colors, dict):
         for k in cfg["colors"]:

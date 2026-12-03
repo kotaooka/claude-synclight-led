@@ -3,13 +3,15 @@
   python install.py               インストール（再実行で更新）
   python install.py --takeover    Claude作業中はSyncLightを自動で終了し、終わったら起動し直す
   python install.py --no-takeover 上の自動切り替えをやめる
-  python install.py --uninstall   フックを削除して常駐プログラムを止める
+  python install.py --uninstall   フックとスタートメニューの登録を削除し、常駐プログラムを止める
   python install.py --version     版番号を表示する
+設定画面（synclight_settings.py）をスタートメニューに「Claude SyncLight 設定」として登録する。
 最初のインストール前の ~/.claude/settings.json は settings.json.bak に残す（2 回目以降は上書きしない）。
 """
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -19,8 +21,16 @@ sys.path.insert(0, str(SRC))
 import slcommon as C  # noqa: E402
 
 SETTINGS = Path.home() / ".claude" / "settings.json"
-FILES = ["synclight_led.py", "slcommon.py", "synclight_daemon.py", "claude_hook.py"]
+FILES = ["synclight_led.py", "slcommon.py", "synclight_daemon.py", "claude_hook.py", "synclight_settings.py"]
 EVENTS = ["SessionStart", "UserPromptSubmit", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SessionEnd"]
+START_MENU = Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))) /     "Microsoft" / "Windows" / "Start Menu" / "Programs"
+SHORTCUT_NAME = "Claude SyncLight 設定.lnk"
+# 値は環境変数で渡す（パスの引用符・日本語をコマンドに埋め込まない）
+SHORTCUT_PS = (
+    "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SL_LNK);"
+    "$s.TargetPath = $env:SL_TARGET; $s.Arguments = $env:SL_ARGS;"
+    "$s.WorkingDirectory = $env:SL_DIR; $s.Description = 'claude-synclight-led settings'; $s.Save()"
+)
 LEGACY_HOOK = Path.home() / ".claude" / "hooks" / "synclight_led.py"  # 旧版はこれを直接呼んでいた
 
 
@@ -100,6 +110,34 @@ def strip(settings):
     return settings
 
 
+def run_powershell(script, env):
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                   env=dict(os.environ, **env), check=True, timeout=60,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=C.NO_WINDOW)
+
+
+def make_shortcut():
+    """設定画面をスタートメニューに登録する。失敗してもインストールは続ける。"""
+    exe = Path(sys.executable)
+    pythonw = exe.with_name("pythonw.exe")  # 黒いコンソール画面を出さずに開く
+    script = C.HOME / "synclight_settings.py"
+    lnk = START_MENU / SHORTCUT_NAME
+    try:
+        START_MENU.mkdir(parents=True, exist_ok=True)
+        run_powershell(SHORTCUT_PS, {"SL_LNK": str(lnk), "SL_TARGET": str(pythonw if pythonw.exists() else exe),
+                                     "SL_ARGS": f'-I "{script}"', "SL_DIR": str(C.HOME)})
+        say(f"スタートメニューに登録しました: {lnk.stem}")
+    except (OSError, subprocess.SubprocessError) as e:
+        say(f"スタートメニューに登録できませんでした（python \"{script}\" で開けます）: {e}")
+
+
+def remove_shortcut():
+    try:
+        (START_MENU / SHORTCUT_NAME).unlink(missing_ok=True)
+    except OSError as e:
+        say(f"スタートメニューの登録を消せませんでした: {e}")
+
+
 def stop_daemon():
     if C.daemon_running():
         C.HOME.mkdir(parents=True, exist_ok=True)
@@ -129,6 +167,7 @@ def install(takeover):
             group = {"matcher": "*", **group}
         hooks.setdefault(ev, []).append(group)
     save(settings)
+    make_shortcut()
     say(f"インストールしました: {C.HOME}")
     say(f"フックを登録しました: {SETTINGS}")
     say(f"設定ファイル: {C.CONFIG}（takeover = {cfg['takeover']}）")
@@ -137,7 +176,8 @@ def install(takeover):
 def uninstall():
     save(strip(load()))
     stop_daemon()
-    say(f"フックを削除し、常駐プログラムを止めました（{C.HOME} は残しています）")
+    remove_shortcut()
+    say(f"フックとスタートメニューの登録を削除し、常駐プログラムを止めました（{C.HOME} は残しています）")
 
 
 if __name__ == "__main__":

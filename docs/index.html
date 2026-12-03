@@ -412,12 +412,14 @@ footer nav{display:flex;gap:22px}
 
 <section class="sec" id="config">
   <div class="wrap">
-    <header class="sec-head reveal"><span class="num">06</span><h2>設定</h2><p><code>~/.claude/synclight/config.json</code> を編集すると、5 秒以内に反映されます。</p></header>
+    <header class="sec-head reveal"><span class="num">06</span><h2>設定</h2><p>スタートメニューの「Claude SyncLight 設定」で変えられます。中身は <code>~/.claude/synclight/config.json</code> で、直接編集しても 5 秒以内に反映されます。</p></header>
     <div class="reveal">
       <div class="tbl">
         <table>
           <thead><tr><th>キー</th><th>初期値</th><th>内容</th></tr></thead>
           <tbody>
+            <tr><td><code>enabled</code></td><td>true</td><td>Claude 連動のオン／オフ</td></tr>
+            <tr><td><code>night</code></td><td>—</td><td>夜に消灯する時間帯（<code>enabled</code>・<code>start</code>・<code>end</code>、初期値はオフ・23:00〜07:00）。許可待ちも光らせません</td></tr>
             <tr><td><code>lamps</code></td><td>54</td><td>LED の灯数</td></tr>
             <tr><td><code>takeover</code></td><td>false</td><td>SyncLight アプリとの自動切り替え</td></tr>
             <tr><td><code>done_seconds</code></td><td>180</td><td>完了（緑）を表示する秒数</td></tr>

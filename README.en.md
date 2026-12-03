@@ -46,7 +46,7 @@ cd claude-synclight-led
 python install.py --takeover
 ```
 
-- Files are copied to `~/.claude/synclight/` and hooks are added to `~/.claude/settings.json` (the settings from before the first install are kept as `settings.json.bak` and never overwritten).
+- Files are copied to `~/.claude/synclight/`, the settings window is added to the Start menu (Claude SyncLight 設定), and hooks are added to `~/.claude/settings.json` (the settings from before the first install are kept as `settings.json.bak` and never overwritten).
 - Hooks use the full path of the Python that ran the installer, so they work even if `python` is not on PATH.
 - Applies to every Claude Code session on the PC (CLI, desktop app Code tab, IDE extensions), starting with newly opened sessions.
 - Cloud sessions (e.g. the claude.ai/code cloud environment) are not supported, since they cannot reach this PC's USB.
@@ -69,10 +69,18 @@ The SyncLight app and this tool both drive the strip, so there are two modes:
 
 ## Configuration
 
-Edit `~/.claude/synclight/config.json` (picked up within 5 seconds).
+Open the settings window from **Claude SyncLight 設定** in the Start menu (or run `python ~/.claude/synclight/synclight_settings.py`). The window is in Japanese. It lets you turn the Claude link on or off, set night hours, and change the state colors, how long green stays on, the number of LEDs and the automatic switching with the SyncLight app. Press 保存 (Save) and changes apply within 5 seconds.
+
+- With the **Claude link off**, the LEDs stay dark even while Claude is working.
+- With **night hours** on, the LEDs stay dark during that time (e.g. 23:00–07:00; ranges past midnight work), even for permission prompts. If start and end are the same, nothing is turned off.
+- While the LEDs are off, the SyncLight app is not closed, even with `--takeover`. While the SyncLight app is running, it keeps its own lighting.
+
+Settings are saved to `~/.claude/synclight/config.json`. Editing that file directly also takes effect within 5 seconds.
 
 | Key | Default | Meaning |
 |---|---|---|
+| `enabled` | `true` | Turn the Claude link on or off |
+| `night` | `{"enabled": false, "start": "23:00", "end": "07:00"}` | Night hours with the LEDs off (`HH:MM`, PC local time) |
 | `lamps` | `54` | Number of LEDs |
 | `takeover` | `false` | Automatic switching described above |
 | `done_seconds` | `180` | How long to show green after a response |

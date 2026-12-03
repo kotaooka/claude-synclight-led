@@ -5,6 +5,7 @@
   作業中: オレンジがゆっくり明暗   待ち: 黄の点滅
   完了: 緑（done_seconds 秒）→ 待機: うす青   セッションなし: 消灯して終了
 """
+import datetime
 import json
 import math
 import sys
@@ -151,7 +152,9 @@ class Daemon:
             self.last_rgb = None
         sessions = [resolve_interrupt(s) for s in read_sessions(now)]
         state = overall_state(sessions, now, self.cfg)
-        active = state in ("working", "waiting", "done")
+        # 連動オフ・夜の消灯の間は LED を消し、SyncLight も終了させない
+        out = C.lights_out(self.cfg, datetime.datetime.fromtimestamp(now))
+        active = state in ("working", "waiting", "done") and not out
 
         # ---- SyncLight との共存 ----
         running = C.synclight_running()
@@ -187,7 +190,7 @@ class Daemon:
             self.dev.close()
             self.last_rgb = None
         else:
-            rgb = tuple(int(v) for v in self.render(state, now))
+            rgb = (0, 0, 0) if out else tuple(int(v) for v in self.render(state, now))
             if rgb != self.last_rgb or now - self.last_send > 3:
                 try:
                     self.dev.color(rgb)
@@ -202,7 +205,7 @@ class Daemon:
                 return None
         else:
             self.off_since = None
-        return 1 / FPS if state in ("working", "waiting") else 0.25
+        return 1 / FPS if active and state in ("working", "waiting") else 0.25
 
     def safe_step(self, now):
         """想定外の例外でも落ちずに記録して続ける（Issue #3）。同じエラーは 1 分に 1 回だけ記録する。"""
