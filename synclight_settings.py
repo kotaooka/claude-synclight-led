@@ -148,6 +148,22 @@ def check_update(current, fetch=fetch_latest):
     return "newer", "v%d.%d.%d があります" % latest, url
 
 
+def _start_daemon():
+    import claude_hook  # フックと同じ起動のしかた（ミューテックスで多重起動しない）
+    claude_hook.ensure_daemon()
+
+
+def wake_daemon(now, start=_start_daemon):
+    """Claude のセッションがあるのに常駐プログラムが止まっていたら起こす。
+    常駐プログラムは次のフックまで起きないので、保存した夜の消灯などをすぐ反映するため。"""
+    import synclight_daemon as D
+    try:
+        if D.read_sessions(now):
+            start()
+    except Exception:  # 起こせなくても保存は済んでいる。次のフックで起きる
+        pass
+
+
 # ---------------- 画面 ----------------
 
 def _check_images(tk, size):
@@ -411,6 +427,7 @@ class App:
             return False
         C.save_config(new)
         self.cfg = new
+        wake_daemon(time.time())
         return True
 
     def close(self):

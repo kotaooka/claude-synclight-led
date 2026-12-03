@@ -1,9 +1,11 @@
 """設定画面の値と設定の変換、いまの状態の表示（SPEC.md）。画面そのものは開かない。"""
 import datetime as dt
 import json
+import time
 import unittest
 
 from helpers import C, TempHomeTestCase
+import claude_hook as H
 import synclight_settings as S
 
 
@@ -72,6 +74,29 @@ class FormTest(TempHomeTestCase):
     def test_time_choices(self):
         self.assertEqual(len(S.TIMES), 48)
         self.assertEqual((S.TIMES[0], S.TIMES[1], S.TIMES[-1]), ("00:00", "00:30", "23:30"))
+
+
+class WakeDaemonTest(TempHomeTestCase):
+    """保存したとき、セッションがあるのに常駐プログラムが止まっていたら起こす（すぐ反映するため）。"""
+
+    def wake(self):
+        started = []
+        S.wake_daemon(time.time(), start=lambda: started.append(1))
+        return len(started)
+
+    def test_starts_when_sessions_exist(self):
+        H.write_state(C.SESSIONS / "a.json", "idle")
+        self.assertEqual(self.wake(), 1)
+
+    def test_does_nothing_without_sessions(self):
+        self.assertEqual(self.wake(), 0)
+
+    def test_start_failure_is_not_fatal(self):
+        H.write_state(C.SESSIONS / "a.json", "idle")
+
+        def boom():
+            raise OSError("no powershell")
+        S.wake_daemon(time.time(), start=boom)  # 例外で保存を止めない
 
 
 class StatusTest(unittest.TestCase):
