@@ -152,8 +152,12 @@ class Daemon:
             self.last_rgb = None
         sessions = [resolve_interrupt(s) for s in read_sessions(now)]
         state = overall_state(sessions, now, self.cfg)
-        # 連動オフ・夜の消灯の間は LED を消し、SyncLight も終了させない
-        out = C.lights_out(self.cfg, datetime.datetime.fromtimestamp(now))
+        # 連動オフ・夜の消灯の間は、このツールの表示を消す。
+        # 夜は takeover がオンなら SyncLight アプリも止めて真っ暗にし、終了時刻に起動し直す。
+        # 連動オフは SyncLight アプリに返す（終了させていたら起動し直す）。
+        when = datetime.datetime.fromtimestamp(now)
+        night = C.night_now(self.cfg, when)
+        out = night or C.lights_out(self.cfg, when)
         active = state in ("working", "waiting", "done") and not out
 
         # ---- SyncLight との共存 ----
@@ -161,7 +165,7 @@ class Daemon:
         if not running:
             self.kill_failed_at = None  # 次に起動されたら、また終了を試してよい
         may_kill = self.kill_failed_at is None or now - self.kill_failed_at > KILL_RETRY_AFTER
-        if self.cfg["takeover"] and active and running and may_kill:
+        if self.cfg["takeover"] and (active or night) and running and may_kill:
             path = C.kill_synclight()
             for _ in range(6):  # 終了には少し時間がかかることがあるので、最大 3 秒待つ
                 self.sleep(0.5)
@@ -182,7 +186,7 @@ class Daemon:
                     C.save_config(fresh)
                 log(f"SyncLightを終了: {path}")
             self.last_rgb = None
-        if self.killed_path and not active:  # 完了表示が終わったらすぐSyncLightに戻す
+        if self.killed_path and not active and not night:  # 完了表示が終わったらすぐSyncLightに戻す
             self.dev.close()
             ok, info = C.launch_synclight(self.cfg.get("synclight_exe") or self.killed_path)
             log(f"SyncLightを再起動: {info}" if ok else f"SyncLightを起動できませんでした: {info}")
@@ -208,6 +212,8 @@ class Daemon:
                 return None
         else:
             self.off_since = None
+        if night:
+            return 1.0
         return 1 / FPS if active and state in ("working", "waiting") else 0.25
 
     def safe_step(self, now):

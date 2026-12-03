@@ -101,9 +101,12 @@ def _hhmm(v):
 
 
 def lights_out(cfg, when):
-    """連動オフか、夜の消灯の時間帯（開始を含み、終了を含まない）なら True。when は datetime。"""
-    if not cfg.get("enabled", True):
-        return True
+    """連動オフか、夜の消灯の時間帯なら True。when は datetime。"""
+    return not cfg.get("enabled", True) or night_now(cfg, when)
+
+
+def night_now(cfg, when):
+    """夜の消灯の時間帯（開始を含み、終了を含まない）なら True。連動のオン／オフには関係しない。"""
     night = cfg.get("night") or {}
     if not night.get("enabled"):
         return False

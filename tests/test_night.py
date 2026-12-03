@@ -139,6 +139,48 @@ class DaemonBlackoutTest(TempHomeTestCase):
         self.assertEqual(got["colors"]["working"], [1, 2, 3])
         self.assertEqual(got["synclight_exe"], r"C:\SyncLight\SyncLight.exe")
 
+    def night_daemon(self, running=True):
+        self.config(takeover=True, night={"enabled": True, "start": "23:00", "end": "07:00"})
+        return make_daemon(self, running=running)
+
+    def test_night_with_takeover_closes_synclight_even_when_idle(self):
+        # 夜は SyncLight アプリも止めて真っ暗にする（ユーザーの手元で、アプリが光ったままだった）
+        d, w = self.night_daemon()
+        H.write_state(C.SESSIONS / "a.json", "idle")
+        night = dt.datetime(2026, 12, 3, 23, 30).timestamp()
+        d.safe_step(night)
+        self.assertEqual(w.kills, 1)
+        self.assertEqual(d.dev.colors[-1], (0, 0, 0))
+        for i in range(1, 5):  # 夜の間は起動し直さない
+            d.safe_step(night + i * 600)
+        self.assertEqual(w.launches, [])
+        morning = dt.datetime(2026, 12, 4, 7, 0).timestamp()
+        d.safe_step(morning)  # 終了時刻になったら起動し直す
+        self.assertEqual(len(w.launches), 1)
+
+    def test_night_keeps_daemon_alive_until_morning(self):
+        d, w = self.night_daemon()
+        night = dt.datetime(2026, 12, 3, 23, 30).timestamp()
+        d.safe_step(night)  # セッションが無くても、動いている間に夜になればアプリを止める
+        self.assertEqual(w.kills, 1)
+        self.assertIsNotNone(d.safe_step(night + D.EXIT_AFTER_OFF + 1))  # 朝に起動し直すまで終わらない
+        morning = dt.datetime(2026, 12, 4, 7, 0).timestamp()
+        d.safe_step(morning)
+        self.assertEqual(len(w.launches), 1)
+
+    def test_night_without_takeover_leaves_synclight_alone(self):
+        self.config(night={"enabled": True, "start": "23:00", "end": "07:00"})
+        d, w = make_daemon(self, running=True)
+        H.write_state(C.SESSIONS / "a.json", "working")
+        d.safe_step(dt.datetime(2026, 12, 3, 23, 30).timestamp())
+        self.assertEqual(w.kills, 0)
+
+    def test_night_applies_even_with_link_off(self):
+        self.config(enabled=False, takeover=True, night={"enabled": True, "start": "23:00", "end": "07:00"})
+        d, w = make_daemon(self, running=True)
+        d.safe_step(dt.datetime(2026, 12, 3, 23, 30).timestamp())
+        self.assertEqual(w.kills, 1)
+
     def test_daemon_still_exits_without_sessions(self):
         self.config(enabled=False)
         d, w = make_daemon(self)

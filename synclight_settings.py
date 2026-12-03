@@ -33,6 +33,10 @@ def to_hex(rgb):
     return "#%02x%02x%02x" % tuple(rgb)
 
 
+def default_colors():
+    return {k: to_hex(C.DEFAULT_CONFIG["colors"][k]) for k, _ in STATES}
+
+
 def form_values(cfg):
     """設定 → 画面に出す値。"""
     return {
@@ -96,10 +100,10 @@ def has_changes(cfg, form):
 
 def status(cfg, state, when):
     """いまの状態の表示（文言と点の色）。state は常駐プログラムと同じ判定の結果。"""
-    if not cfg["enabled"]:
-        return "連動オフ（LED は消しています）", None
-    if C.lights_out(cfg, when):
+    if C.night_now(cfg, when):
         return "夜の消灯中（%s〜%s）" % (cfg["night"]["start"], cfg["night"]["end"]), None
+    if not cfg["enabled"]:
+        return "連動オフ（SyncLight アプリに任せています）", None
     if state == "off":
         return "Claude のセッションはありません", None
     label = dict(STATES)[state]
@@ -225,6 +229,8 @@ class App:
         s.map("Accent.TButton", background=[("active", "#ff8a4a")])
         s.configure("TButton", background=CARD, foreground=FG, borderwidth=0, padding=(16, 7))
         s.map("TButton", background=[("active", LINE)])
+        s.configure("Card.TButton", background=LINE, padding=(12, 4))  # 板の上のボタン
+        s.map("Card.TButton", background=[("active", "#3a4150")], foreground=[("disabled", DIM)])
 
     def section(self, title):
         ttk = self.ttk
@@ -284,6 +290,8 @@ class App:
             sw.bind("<Button-1>", lambda e, k=k, label=label: self.pick(k, label))
             self.swatches[k] = sw
             ttk.Label(cell, text=label, style="Card.TLabel").pack(pady=(5, 0))
+        ttk.Button(f, text="初期の色に戻す", style="Card.TButton", command=self.reset_colors).grid(
+            row=1, column=0, columnspan=4, sticky="w", pady=(12, 0))
         self.paint_swatches()
 
         # その他
@@ -302,7 +310,7 @@ class App:
         ttk.Label(f, text="v" + C.VERSION, style="Card.TLabel").grid(row=0, column=0, sticky="w")
         self.update_label = ttk.Label(f, style="Dim.TLabel")
         self.update_label.grid(row=0, column=1, sticky="w", padx=(10, 0))
-        self.update_button = ttk.Button(f, text="更新を確かめる", command=self.check_update)
+        self.update_button = ttk.Button(f, text="更新を確かめる", style="Card.TButton", command=self.check_update)
         self.update_button.grid(row=0, column=2, sticky="e")
         self.update_hint = ttk.Label(f, style="Dim.TLabel", wraplength=self.px(330), justify="left")
         self.update_link = ttk.Label(f, text="Release のページを開く", style="Link.TLabel", cursor="hand2")
@@ -358,6 +366,11 @@ class App:
             sw.delete("all")
             sw.create_rectangle(1, 1, self.px(52) - 1, self.px(26) - 1, fill=self.colors[k],
                                 outline=LINE)  # 暗い色でも見本の形が分かるように枠を付ける
+
+    def reset_colors(self):
+        """見本だけを初期の色に戻す。保存を押すまで config.json は変えない。"""
+        self.colors = default_colors()
+        self.paint_swatches()
 
     def pick(self, key, label):
         from tkinter import colorchooser

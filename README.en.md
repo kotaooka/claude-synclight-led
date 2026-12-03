@@ -71,10 +71,11 @@ The SyncLight app and this tool both drive the strip, so there are two modes:
 
 Open the settings window from **Claude SyncLight 設定** in the Start menu (or run `python ~/.claude/synclight/synclight_settings.py`). The window is in Japanese. It lets you turn the Claude link on or off, set night hours, and change the state colors, how long green stays on, the number of LEDs and the automatic switching with the SyncLight app. Press 保存 (Save) and changes apply within 5 seconds.
 
-- With the **Claude link off**, the LEDs stay dark even while Claude is working.
-- With **night hours** on, the LEDs stay dark during that time (e.g. 23:00–07:00; ranges past midnight work), even for permission prompts. If start and end are the same, nothing is turned off.
+- With the **Claude link off**, this tool stops driving the LEDs and leaves them to the SyncLight app (relaunching it if `--takeover` closed it).
+- With **night hours** on, the LEDs stay dark during that time (e.g. 23:00–07:00; ranges past midnight work), even for permission prompts. With `--takeover`, the SyncLight app is closed too so the strip goes fully dark, and relaunched when night hours end. If start and end are the same, nothing is turned off.
+  - The background process only runs while a Claude session exists, so if night starts with no session at all, the SyncLight app can't be closed.
+- 初期の色に戻す (Reset colors) puts the four colors back to the defaults (applied when you save).
 - The バージョン (Version) box in the settings window tells you when a newer version is out (checked when the window opens and when you press 更新を確かめる). It only tells you; update with `git pull` and `python install.py`.
-- While the LEDs are off, the SyncLight app is not closed, even with `--takeover`. While the SyncLight app is running, it keeps its own lighting.
 
 Settings are saved to `~/.claude/synclight/config.json`. Editing that file directly also takes effect within 5 seconds.
 

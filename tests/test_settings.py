@@ -65,6 +65,10 @@ class FormTest(TempHomeTestCase):
         self.assertEqual(S.time_choices("23:15"), sorted(S.time_choices("23:15")))
         self.assertEqual(S.time_choices("23:00"), S.TIMES)
 
+    def test_default_colors(self):
+        self.assertEqual(S.default_colors(), {"working": "#ff5a14", "waiting": "#ffc800",
+                                              "done": "#00c83c", "idle": "#000028"})
+
     def test_time_choices(self):
         self.assertEqual(len(S.TIMES), 48)
         self.assertEqual((S.TIMES[0], S.TIMES[1], S.TIMES[-1]), ("00:00", "00:30", "23:30"))
@@ -84,6 +88,8 @@ class StatusTest(unittest.TestCase):
         night = self.cfg(night={"enabled": True, "start": "23:00", "end": "07:00"})
         self.assertIn("23:00〜07:00", S.status(night, "waiting", dt.datetime(2026, 12, 3, 2, 0))[0])
         self.assertEqual(S.status(night, "waiting", noon)[0], "許可待ち")
+        both = self.cfg(enabled=False, night={"enabled": True, "start": "23:00", "end": "07:00"})
+        self.assertIn("夜の消灯中", S.status(both, "off", dt.datetime(2026, 12, 3, 2, 0))[0])
 
 
 if __name__ == "__main__":
