@@ -30,7 +30,7 @@ class InstallerTestCase(TempHomeTestCase):
         self.ps_calls = []
         self.start_menu = self.tmp / "Start Menu" / "Programs"
 
-        def fake_powershell(script, env):  # 本物のスタートメニューには触らない
+        def fake_powershell(script, env):
             self.ps_calls.append((script, env))
             Path(env["SL_LNK"]).parent.mkdir(parents=True, exist_ok=True)
             Path(env["SL_LNK"]).write_text("lnk", encoding="utf-8")
@@ -40,9 +40,9 @@ class InstallerTestCase(TempHomeTestCase):
             setattr(I, name, value)
             self.addCleanup(setattr, I, name, old)
         old = C.daemon_running
-        C.daemon_running = lambda: False  # 本物の常駐プログラムには触らない
+        C.daemon_running = lambda: False
         self.addCleanup(setattr, C, "daemon_running", old)
-        if not isinstance(self, ConsoleEncodingTest):  # 表示のテスト以外は、テストの出力を汚さない
+        if not isinstance(self, ConsoleEncodingTest):
             old_say = I.say
             I.say = lambda msg: None
             self.addCleanup(setattr, I, "say", old_say)
@@ -75,7 +75,7 @@ class StripTest(InstallerTestCase):
         self.assertEqual(I.strip(json.loads(json.dumps(s))), s)
 
     def test_custom_home_folder_is_recognised(self):
-        C.set_home(self.tmp / "mylights")  # CLAUDE_SYNCLIGHT_HOME で別の名前にした場合
+        C.set_home(self.tmp / "mylights")
         s = {"hooks": {"Stop": [{"hooks": [hook(ours())]}]}}
         self.assertEqual(I.strip(s), {})
 
@@ -100,7 +100,7 @@ class InstallTest(InstallerTestCase):
         I.uninstall()
         backup = json.loads(self.settings.with_suffix(".json.bak").read_text(encoding="utf-8"))
         self.assertEqual(backup, original)
-        self.assertEqual(self.read(), original)  # アンインストールで元に戻る
+        self.assertEqual(self.read(), original)
 
     def test_install_registers_each_event_once(self):
         self.write({})
@@ -168,9 +168,9 @@ class ShortcutTest(InstallerTestCase):
         I.run_powershell = broken
         self.addCleanup(setattr, I, "run_powershell", old)
         self.write({})
-        I.install(None)  # 例外で止まらない
+        I.install(None)
         self.assertEqual(set(self.read()["hooks"]), set(I.EVENTS))
-        I.uninstall()  # ショートカットが無くても止まらない
+        I.uninstall()
 
 
 class ConsoleEncodingTest(InstallerTestCase):
@@ -187,7 +187,7 @@ class ConsoleEncodingTest(InstallerTestCase):
         finally:
             sys.stdout = old
         buf.seek(0)
-        self.assertTrue(buf.read())  # 何かしら表示されている
+        self.assertTrue(buf.read())
 
 
 if __name__ == "__main__":

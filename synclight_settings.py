@@ -81,7 +81,7 @@ def apply_form(cfg, form):
         if rgb is None:
             raise ValueError("色が読めません: " + str(form["colors"][k]))
         new["colors"][k] = rgb
-    n = C._number(form["done_seconds"])  # load_config と同じく、0 以上の数なら受け付ける
+    n = C._number(form["done_seconds"])
     if n is None or n < 0:
         raise ValueError("完了を表示する秒数は 0 以上の数で入れてください")
     new["done_seconds"] = int(n) if n == int(n) else n
@@ -111,7 +111,7 @@ def status(cfg, state, when):
 
 
 def current_state(cfg, now):
-    import synclight_daemon as D  # LED の DLL を読むので、画面を開くときだけ読む
+    import synclight_daemon as D
     sessions = [D.resolve_interrupt(s) for s in D.read_sessions(now)]
     return D.overall_state(sessions, now, cfg)
 
@@ -138,18 +138,18 @@ def check_update(current, fetch=fetch_latest):
         latest = parse_version(tag)
         if latest is None:
             raise ValueError("版番号が読めません: %r" % (tag,))
-    except Exception:  # 通信・応答の形のどの失敗でも、画面には同じ文言を出す
+    except Exception:
         return "error", "更新を確かめられませんでした", REPO + "/releases"
     if latest <= parse_version(current):
         return "latest", "最新です", REPO + "/releases"
     url = data.get("html_url")
     if not (isinstance(url, str) and url.startswith(REPO + "/")):
-        url = REPO + "/releases"  # GitHub のこのリポジトリのページ以外は開かない
+        url = REPO + "/releases"
     return "newer", "v%d.%d.%d があります" % latest, url
 
 
 def _start_daemon():
-    import claude_hook  # フックと同じ起動のしかた（ミューテックスで多重起動しない）
+    import claude_hook
     claude_hook.ensure_daemon()
 
 
@@ -160,20 +160,19 @@ def wake_daemon(now, start=_start_daemon):
     try:
         if D.read_sessions(now):
             start()
-    except Exception:  # 起こせなくても保存は済んでいる。次のフックで起きる
+    except Exception:
         pass
 
 
-# ---------------- 画面 ----------------
 
 def _check_images(tk, size):
     """チェックボックスの印（ダークテーマ用）を描く。"""
     def box(checked):
         img = tk.PhotoImage(width=size, height=size)
-        img.put(ACC if checked else "#5a6170", to=(0, 0, size, size))  # 枠
+        img.put(ACC if checked else "#5a6170", to=(0, 0, size, size))
         if not checked:
             img.put(BG, to=(2, 2, size - 2, size - 2))
-        else:  # オレンジの四角にレ点
+        else:
             w = max(2, size // 8)
             pts = [(size * 0.22, size * 0.52), (size * 0.42, size * 0.72), (size * 0.78, size * 0.30)]
             for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
@@ -192,7 +191,7 @@ class App:
         from tkinter import ttk
         self.tk, self.ttk = tk, ttk
         try:
-            ctypes.windll.shcore.SetProcessDpiAwareness(1)  # 文字をぼかさない
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except (AttributeError, OSError):
             pass
         self.root = root = tk.Tk()
@@ -230,7 +229,7 @@ class App:
         off, on = _check_images(self.tk, self.px(16))
         self._imgs = (off, on)
         s.element_create("Dark.indicator", "image", off, ("selected", on),
-                         width=self.px(26), sticky="w")  # 印と文字の間をあける
+                         width=self.px(26), sticky="w")
         s.layout("Dark.TCheckbutton", [("Checkbutton.padding", {"sticky": "nswe", "children": [
             ("Dark.indicator", {"side": "left", "sticky": ""}),
             ("Checkbutton.label", {"side": "left", "sticky": "nswe", "children": [
@@ -245,7 +244,7 @@ class App:
         s.map("Accent.TButton", background=[("active", "#ff8a4a")])
         s.configure("TButton", background=CARD, foreground=FG, borderwidth=0, padding=(16, 7))
         s.map("TButton", background=[("active", LINE)])
-        s.configure("Card.TButton", background=LINE, padding=(12, 4))  # 板の上のボタン
+        s.configure("Card.TButton", background=LINE, padding=(12, 4))
         s.map("Card.TButton", background=[("active", "#3a4150")], foreground=[("disabled", DIM)])
 
     def section(self, title):
@@ -270,18 +269,15 @@ class App:
 
     def _build(self, form):
         tk, ttk = self.tk, self.ttk
-        # いまの状態
         f = self.section("いまの状態")
         self.dot = tk.Canvas(f, width=self.px(14), height=self.px(14), bg=CARD, highlightthickness=0)
         self.dot.grid(row=0, column=0, padx=(0, 8))
         self.state_label = ttk.Label(f, style="Card.TLabel")
         self.state_label.grid(row=0, column=1, sticky="w")
 
-        # 連動
         f = self.section("Claude 連動")
         self.check(f, "enabled", "Claude の状態に合わせて LED を光らせる", form["enabled"], row=0, column=0)
 
-        # 夜
         f = self.section("夜は光らせない")
         self.check(f, "night_enabled", "この時間は消灯する（許可待ちも光らせない）", form["night_enabled"],
                    row=0, column=0, columnspan=4)
@@ -293,7 +289,6 @@ class App:
         self.end.grid(row=1, column=3, padx=8, pady=(8, 0), sticky="w")
         f.columnconfigure(4, weight=1)
 
-        # 色
         f = self.section("状態の色（押すと変えられます）")
         self.colors = dict(form["colors"])
         self.swatches = {}
@@ -310,7 +305,6 @@ class App:
             row=1, column=0, columnspan=4, sticky="w", pady=(12, 0))
         self.paint_swatches()
 
-        # その他
         f = self.section("その他")
         ttk.Label(f, text="完了（緑）を表示する秒数", style="Card.TLabel").grid(row=0, column=0, sticky="w")
         self.spin(f, "done_seconds", form["done_seconds"], from_=0, to=86400, increment=30,
@@ -321,7 +315,6 @@ class App:
                    row=2, column=0, columnspan=2, pady=(6, 0))
         f.columnconfigure(0, weight=1)
 
-        # バージョンと更新の確認
         f = self.section("バージョン")
         ttk.Label(f, text="v" + C.VERSION, style="Card.TLabel").grid(row=0, column=0, sticky="w")
         self.update_label = ttk.Label(f, style="Dim.TLabel")
@@ -335,7 +328,6 @@ class App:
         f.columnconfigure(1, weight=1)
         self.updates = queue.Queue()
 
-        # ボタン
         bar = ttk.Frame(self.root)
         bar.pack(fill="x", padx=16, pady=(16, 14))
         link = ttk.Label(bar, text="GitHub", style="Foot.TLabel", cursor="hand2")
@@ -370,7 +362,7 @@ class App:
             self.update_link.grid_remove()
 
     def _dark_title_bar(self):
-        try:  # Windows 10 (20H1) 以降。効かなくても困らない
+        try:
             hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
             on = ctypes.c_int(1)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(on), ctypes.sizeof(on))
@@ -381,7 +373,7 @@ class App:
         for k, sw in self.swatches.items():
             sw.delete("all")
             sw.create_rectangle(1, 1, self.px(52) - 1, self.px(26) - 1, fill=self.colors[k],
-                                outline=LINE)  # 暗い色でも見本の形が分かるように枠を付ける
+                                outline=LINE)
 
     def reset_colors(self):
         """見本だけを初期の色に戻す。保存を押すまで config.json は変えない。"""
@@ -407,7 +399,7 @@ class App:
         now = time.time()
         try:
             label, color = status(self.cfg, current_state(self.cfg, now), datetime.datetime.now())
-        except Exception as e:  # 状態が読めなくても画面は使えるようにする
+        except Exception as e:
             label, color = "状態を読めません（%s）" % type(e).__name__, None
         self.state_label.configure(text=label)
         self.dot.delete("all")
@@ -421,7 +413,7 @@ class App:
     def save(self):
         from tkinter import messagebox
         try:
-            new = apply_form(C.load_config(), self.form())  # 常駐プログラムが書いた値（synclight_exe など）を残す
+            new = apply_form(C.load_config(), self.form())
         except ValueError as e:
             messagebox.showerror("保存できません", str(e), parent=self.root)
             return False

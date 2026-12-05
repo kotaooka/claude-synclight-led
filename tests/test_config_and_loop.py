@@ -30,7 +30,6 @@ class LoadConfigTest(TempHomeTestCase):
             self.assertEqual(C.load_config(), C.DEFAULT_CONFIG, text)
 
     def test_non_finite_numbers_fall_back(self):
-        # Python の json は NaN・Infinity・1e400 を読めてしまう
         for text in ('{"done_seconds": "inf"}', '{"lamps": NaN}', '{"done_seconds": 1e400}',
                      '{"lamps": -Infinity}', '{"colors": {"working": [1e999, 0, 0]}}'):
             self.write(text)
@@ -86,7 +85,7 @@ class LoopGuardTest(TempHomeTestCase):
             raise RuntimeError("boom")
         d.render = boom
         delay = d.safe_step(time.time())
-        self.assertIsNotNone(delay)          # 終了しない
+        self.assertIsNotNone(delay)
         self.assertIn("boom", C.LOG.read_text(encoding="utf-8"))
 
     def test_bad_color_in_config_does_not_crash(self):
@@ -104,7 +103,7 @@ class StubbornSyncLight(FakeWorld):
 
     def kill(self):
         self.kills += 1
-        return r"C:\SyncLight\SyncLight.exe"  # running は True のまま
+        return r"C:\SyncLight\SyncLight.exe"
 
 
 class KillFailureTest(TempHomeTestCase):
@@ -121,10 +120,9 @@ class KillFailureTest(TempHomeTestCase):
             d.safe_step(now + i * 0.1)
         self.assertEqual(w.kills, 1)
         self.assertFalse(C.KILLED_MARK.exists())
-        self.assertEqual(d.dev.colors, [])  # LED は SyncLight に譲る
+        self.assertEqual(d.dev.colors, [])
         log = C.LOG.read_text(encoding="utf-8")
         self.assertEqual(log.count("終了できませんでした"), 1)
-        # 作業が終わっても、終了させていない SyncLight は起動しない
         H.write_state(C.SESSIONS / "a.json", "idle")
         d.safe_step(now + 5)
         self.assertEqual(w.launches, [])
@@ -158,7 +156,7 @@ class LampsTest(TempHomeTestCase):
         d.safe_step(now)
         self.assertEqual(d.dev.lamps, 54)
         C.CONFIG.write_text(json.dumps({"lamps": 30}), encoding="utf-8")
-        d.safe_step(now + 6)  # 5 秒ごとに設定を読み直す
+        d.safe_step(now + 6)
         self.assertEqual(d.dev.lamps, 30)
 
 
@@ -169,11 +167,11 @@ class ExitRaceTest(TempHomeTestCase):
         d, w = make_daemon(self)
         now = time.time()
         self.assertIsNotNone(d.safe_step(now))
-        self.assertIsNone(d.safe_step(now + D.EXIT_AFTER_OFF + 1))  # 終了してよい
+        self.assertIsNone(d.safe_step(now + D.EXIT_AFTER_OFF + 1))
         self.assertTrue(d.confirm_exit(now + D.EXIT_AFTER_OFF + 1))
-        H.write_state(C.SESSIONS / "new.json", "idle")             # その瞬間に新しいセッション
+        H.write_state(C.SESSIONS / "new.json", "idle")
         self.assertFalse(d.confirm_exit(now + D.EXIT_AFTER_OFF + 2))
-        self.assertIsNotNone(d.safe_step(now + D.EXIT_AFTER_OFF + 3))  # 続けて表示する
+        self.assertIsNotNone(d.safe_step(now + D.EXIT_AFTER_OFF + 3))
 
 
 class SlowSyncLight(FakeWorld):

@@ -14,16 +14,16 @@ import slcommon as C  # noqa: E402
 def state_for(event, data):
     if event in ("UserPromptSubmit", "PostToolUse"):
         return "working"
-    if event == "PermissionRequest":  # 許可ダイアログの表示と同時に呼ばれる
+    if event == "PermissionRequest":
         return "waiting"
-    if event == "Notification":  # 許可待ちの通知は少し遅れて届くので保険として使う
+    if event == "Notification":
         kind = data.get("notification_type", "")
         msg = data.get("message", "").lower()
         if kind == "permission_prompt" or "permission" in msg:
             if C.transcript_interrupted(data.get("transcript_path")) is not None:
-                return None  # Esc で中断したあとに遅れて届いた通知（Issue #2）
+                return None
             return "waiting"
-        return None  # 入力待ちのリマインドなどは無視
+        return None
     if event == "Stop":
         return "done"
     if event == "SessionStart":
@@ -46,10 +46,8 @@ def write_state(path, state, extra=None):
     if extra:
         data.update(extra)
     text = json.dumps(data)
-    # 常に同じ長さで書く。同じセッションのフックが同時に書いても、短い中身のうしろに
-    # 長い中身の残りが付いて壊れることがない（末尾の空白は json が読み飛ばす）
     text = text.ljust(max(STATE_FILE_SIZE, len(text)))
-    for attempt in range(50):  # ほかのプログラム（ウイルス対策など）が掴んでいたら最大で約1秒待つ
+    for attempt in range(50):
         try:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
@@ -89,9 +87,8 @@ def ensure_daemon():
     popen = dict(close_fds=True, stdin=subprocess.DEVNULL,
                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        # PowerShellは DETACHED_PROCESS だと何もせず終了するので、CREATE_NO_WINDOW で起動する
         subprocess.Popen(args, env=env, creationflags=C.NO_WINDOW | 0x200, **popen)
-    except OSError:  # PowerShellがない環境では従来どおり（Claude終了時に一緒に止まる）
+    except OSError:
         subprocess.Popen(cmdline, creationflags=C.DETACHED, **popen)
 
 
@@ -104,7 +101,7 @@ def main():
     sid = "".join(ch for ch in str(data.get("session_id", "default")) if ch.isalnum() or ch in "-_") or "default"
     C.SESSIONS.mkdir(parents=True, exist_ok=True)
     path = C.SESSIONS / f"{sid}.json"
-    if C.load_config().get("debug"):  # 調査用: フックが呼ばれた時刻を記録
+    if C.load_config().get("debug"):
         with open(C.HOME / "hook.log", "a", encoding="utf-8") as f:
             f.write(f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03d} {event} {sid[:8]}\n")
 
@@ -115,7 +112,7 @@ def main():
     if state is None:
         return
     extra = {"transcript": data["transcript_path"]} if data.get("transcript_path") else None
-    write_state(path, state, extra)  # 会話の記録の場所は Esc の中断の判定に使う（Issue #2）
+    write_state(path, state, extra)
     ensure_daemon()
 
     if event == "SessionStart" and not C.load_config()["takeover"] and C.synclight_running():
@@ -128,6 +125,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as e:  # フックの失敗で Claude を止めない
+    except Exception as e:
         print(f"claude-synclight: {e}", file=sys.stderr)
     sys.exit(0)

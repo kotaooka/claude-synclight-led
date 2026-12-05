@@ -13,7 +13,7 @@ class ConcurrentWriteTest(TempHomeTestCase):
     def test_writes_succeed_while_daemon_reads(self):
         path = C.SESSIONS / "s1.json"
         H.write_state(path, "working")
-        D.read_sessions(time.time())  # 常駐プログラムは一度読めた状態から始まる
+        D.read_sessions(time.time())
         stop = threading.Event()
         counts = []
 
@@ -31,7 +31,6 @@ class ConcurrentWriteTest(TempHomeTestCase):
             t.join()
         self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["state"], "done")
         self.assertEqual(list(C.SESSIONS.glob("*.tmp")), [])
-        # 書きかけを読んでも、セッションが一瞬消えたようには見えない
         self.assertTrue(counts)
         self.assertEqual(set(counts), {1})
 
@@ -41,7 +40,7 @@ class ConcurrentWriteTest(TempHomeTestCase):
         H.write_state(path, "working")
         now = time.time()
         self.assertEqual([s["state"] for s in reader.read(now)], ["working"])
-        path.write_text("{broken", encoding="utf-8")  # 書きかけ・壊れたファイル
+        path.write_text("{broken", encoding="utf-8")
         self.assertEqual([s["state"] for s in reader.read(now)], ["working"])
 
 
@@ -67,7 +66,7 @@ class ConfirmExitTest(TempHomeTestCase):
     def test_unreadable_new_session_file_prevents_exit(self):
         d = D.Daemon(device_factory=lambda lamps: None, sleep=lambda s: None)
         self.assertTrue(d.confirm_exit(time.time()))
-        (C.SESSIONS / "new.json").write_text("", encoding="utf-8")  # 書きかけ
+        (C.SESSIONS / "new.json").write_text("", encoding="utf-8")
         self.assertFalse(d.confirm_exit(time.time()))
 
 

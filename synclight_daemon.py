@@ -18,10 +18,10 @@ import slcommon as C  # noqa: E402
 import synclight_led as L  # noqa: E402
 
 FPS = 30
-STALE_WORKING = 30 * 60      # この秒数イベントがない作業中/待ちは止まったとみなす
-STALE_SESSION = 12 * 3600    # この秒数更新のないセッションは削除
-EXIT_AFTER_OFF = 60          # 何もない状態がこの秒数続いたら終了
-KILL_RETRY_AFTER = 600       # SyncLight を終了できなかったとき、次に試すまでの秒数
+STALE_WORKING = 30 * 60
+STALE_SESSION = 12 * 3600
+EXIT_AFTER_OFF = 60
+KILL_RETRY_AFTER = 600
 
 
 def log(msg):
@@ -130,7 +130,6 @@ class Daemon:
         self.off_since = None
         self.last_error = ("", 0.0)
         self.kill_failed_at = None
-        # 自分（または前に動いていた常駐プログラム）が終了させたSyncLightのパス
         try:
             self.killed_path = C.KILLED_MARK.read_text(encoding="utf-8").strip()
         except OSError:
@@ -147,32 +146,27 @@ class Daemon:
             self.cfg, self.cfg_time = C.load_config(), now
         if self.dev is None:
             self.dev = self.device_factory(self.cfg["lamps"])
-        elif self.dev.lamps != self.cfg["lamps"]:  # 設定の灯数の変更を反映する（Issue #5）
+        elif self.dev.lamps != self.cfg["lamps"]:
             self.dev.lamps = self.cfg["lamps"]
             self.last_rgb = None
         sessions = [resolve_interrupt(s) for s in read_sessions(now)]
         state = overall_state(sessions, now, self.cfg)
-        # 連動オフ・夜の消灯の間は、このツールの表示を消す。
-        # 夜は takeover がオンなら SyncLight アプリも止めて真っ暗にし、終了時刻に起動し直す。
-        # 連動オフは SyncLight アプリに返す（終了させていたら起動し直す）。
         when = datetime.datetime.fromtimestamp(now)
         night = C.night_now(self.cfg, when)
         out = night or C.lights_out(self.cfg, when)
         active = state in ("working", "waiting", "done") and not out
 
-        # ---- SyncLight との共存 ----
         running = C.synclight_running()
         if not running:
-            self.kill_failed_at = None  # 次に起動されたら、また終了を試してよい
+            self.kill_failed_at = None
         may_kill = self.kill_failed_at is None or now - self.kill_failed_at > KILL_RETRY_AFTER
         if self.cfg["takeover"] and (active or night) and running and may_kill:
             path = C.kill_synclight()
-            for _ in range(6):  # 終了には少し時間がかかることがあるので、最大 3 秒待つ
+            for _ in range(6):
                 self.sleep(0.5)
                 if not C.synclight_running():
                     break
             if C.synclight_running():
-                # 管理者として実行されている等で終了できない。しばらくは試さずに譲る（Issue #4）
                 self.kill_failed_at = now
                 log(f"SyncLightを終了できませんでした（{KILL_RETRY_AFTER // 60} 分間はLEDを譲ります）: {path}")
             else:
@@ -180,20 +174,19 @@ class Daemon:
                 C.KILLED_MARK.write_text(self.killed_path, encoding="utf-8")
                 if path and path != self.cfg.get("synclight_exe"):
                     self.cfg["synclight_exe"] = path
-                    # 読み直してから書く。設定画面で保存した直後でも、その値を古い値で戻さない
                     fresh = C.load_config()
                     fresh["synclight_exe"] = path
                     C.save_config(fresh)
                 log(f"SyncLightを終了: {path}")
             self.last_rgb = None
-        if self.killed_path and not active and not night:  # 完了表示が終わったらすぐSyncLightに戻す
+        if self.killed_path and not active and not night:
             self.dev.close()
             ok, info = C.launch_synclight(self.cfg.get("synclight_exe") or self.killed_path)
             log(f"SyncLightを再起動: {info}" if ok else f"SyncLightを起動できませんでした: {info}")
-            self.killed_path = ""  # 失敗しても何度も試さない
+            self.killed_path = ""
             C.KILLED_MARK.unlink(missing_ok=True)
 
-        if C.synclight_running():  # SyncLightが動いている間はLEDを譲る
+        if C.synclight_running():
             self.dev.close()
             self.last_rgb = None
         else:
@@ -202,7 +195,7 @@ class Daemon:
                 try:
                     self.dev.color(rgb)
                     self.last_rgb, self.last_send = rgb, now
-                except Exception as e:  # 抜けている等。少し待って再試行
+                except Exception as e:
                     log(f"送信失敗: {e}")
                     self.sleep(2)
 
@@ -234,7 +227,7 @@ class Daemon:
         常駐プログラムを起動しない。ここで読み直せば、そのセッションを取りこぼさない。
         """
         recent = []
-        for p in C.SESSIONS.glob("*.json"):  # 書きかけで読めない新しいファイルも数える
+        for p in C.SESSIONS.glob("*.json"):
             try:
                 if now - p.stat().st_mtime < 10:
                     recent.append(p)
@@ -263,12 +256,12 @@ class Daemon:
 def main():
     mutex = C.acquire_daemon_mutex()
     if mutex is None:
-        return 0  # すでに動いている
+        return 0
     C.STOP_FLAG.unlink(missing_ok=True)
     log("start")
     try:
         d = Daemon()
-    except Exception:  # 想定外の設定などで作れないときも、記録して終わる（Issue #3）
+    except Exception:
         log("起動できませんでした: " + traceback.format_exc().strip())
         return 1
     try:

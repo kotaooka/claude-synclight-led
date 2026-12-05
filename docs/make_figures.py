@@ -66,13 +66,13 @@ def screen_done(x, y, color):
 
 def panel(i, kind, color, label, sub):
     ox = i * PANEL
-    mx, my, mw, mh = ox + 60, 64, 200, 128   # モニター
+    mx, my, mw, mh = ox + 60, 64, 200, 128
     glow = (f'<g class="{kind}">'
             f'<ellipse cx="{mx + mw / 2}" cy="{my + mh / 2}" rx="150" ry="110" fill="{color}" opacity="0.35" filter="url(#wide)"/>'
             f'<rect x="{mx - 10}" y="{my - 10}" width="{mw + 20}" height="{mh + 20}" rx="14" fill="{color}" filter="url(#near)"/>'
             f'</g>')
     stand = (f'<path d="M{mx + mw / 2 - 16} {my + mh} h32 l8 34 h-48 z" fill="#2a2e36"/>'
-             f'<rect x="{mx + mw / 2 - 46}" y="{my + mh + 32}" width="92" height="8" rx="4" fill="#2a2e36"/>')  # 机（y=232）に載る
+             f'<rect x="{mx + mw / 2 - 46}" y="{my + mh + 32}" width="92" height="8" rx="4" fill="#2a2e36"/>')
     monitor = (f'<rect x="{mx}" y="{my}" width="{mw}" height="{mh}" rx="10" fill="#22262e"/>'
                f'<rect x="{mx + 6}" y="{my + 6}" width="{mw - 12}" height="{mh - 12}" rx="6" fill="#0c0e12"/>')
     if kind == "breathe":

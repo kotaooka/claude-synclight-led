@@ -25,13 +25,12 @@ FILES = ["synclight_led.py", "slcommon.py", "synclight_daemon.py", "claude_hook.
 EVENTS = ["SessionStart", "UserPromptSubmit", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SessionEnd"]
 START_MENU = Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))) /     "Microsoft" / "Windows" / "Start Menu" / "Programs"
 SHORTCUT_NAME = "Claude SyncLight 設定.lnk"
-# 値は環境変数で渡す（パスの引用符・日本語をコマンドに埋め込まない）
 SHORTCUT_PS = (
     "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SL_LNK);"
     "$s.TargetPath = $env:SL_TARGET; $s.Arguments = $env:SL_ARGS;"
     "$s.WorkingDirectory = $env:SL_DIR; $s.Description = 'claude-synclight-led settings'; $s.Save()"
 )
-LEGACY_HOOK = Path.home() / ".claude" / "hooks" / "synclight_led.py"  # 旧版はこれを直接呼んでいた
+LEGACY_HOOK = Path.home() / ".claude" / "hooks" / "synclight_led.py"
 
 
 def say(msg):
@@ -48,7 +47,7 @@ def load():
     if not SETTINGS.exists():
         return {}
     try:
-        data = json.loads(SETTINGS.read_text(encoding="utf-8-sig"))  # BOM 付きでも読む
+        data = json.loads(SETTINGS.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as e:
         sys.exit(f"{SETTINGS} を読めませんでした（何も変更していません）: {e}")
     if not isinstance(data, dict):
@@ -127,7 +126,7 @@ def has_tkinter():
 def make_shortcut():
     """設定画面をスタートメニューに登録する。失敗してもインストールは続ける。"""
     exe = Path(sys.executable)
-    pythonw = exe.with_name("pythonw.exe")  # 黒いコンソール画面を出さずに開く
+    pythonw = exe.with_name("pythonw.exe")
     script = C.HOME / "synclight_settings.py"
     lnk = START_MENU / SHORTCUT_NAME
     try:
@@ -135,7 +134,7 @@ def make_shortcut():
         run_powershell(SHORTCUT_PS, {"SL_LNK": str(lnk), "SL_TARGET": str(pythonw if pythonw.exists() else exe),
                                      "SL_ARGS": f'-I "{script}"', "SL_DIR": str(C.HOME)})
         say(f"スタートメニューに登録しました: {lnk.stem}")
-        if not has_tkinter():  # 無いと pythonw は何も表示せずに終わる
+        if not has_tkinter():
             say("この Python には tkinter が入っていないため、設定画面は開けません。"
                 "Python のインストーラーで「tcl/tk and IDLE」を入れてください（LED の表示には影響しません）")
     except (OSError, subprocess.SubprocessError) as e:
@@ -160,8 +159,8 @@ def stop_daemon():
 
 
 def install(takeover):
-    settings = strip(load())  # 先に読む。読めなければ何も変えずに終わる
-    stop_daemon()  # 更新時は古い常駐プログラムを止める
+    settings = strip(load())
+    stop_daemon()
     C.HOME.mkdir(parents=True, exist_ok=True)
     for f in FILES:
         shutil.copy2(SRC / f, C.HOME / f)
@@ -174,7 +173,7 @@ def install(takeover):
     cmd = f'"{Path(sys.executable).as_posix()}" -I "{(C.HOME / "claude_hook.py").as_posix()}"'
     for ev in EVENTS:
         group = {"hooks": [{"type": "command", "command": cmd, "timeout": 5}]}
-        if ev in ("PostToolUse", "PermissionRequest"):  # ツール単位のイベントは全ツール対象
+        if ev in ("PostToolUse", "PermissionRequest"):
             group = {"matcher": "*", **group}
         hooks.setdefault(ev, []).append(group)
     save(settings)

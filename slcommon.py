@@ -8,7 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 
-VERSION = "1.1.0"  # 版番号はここだけに書く。上げた PR を main にマージすると Release が作られる
+VERSION = "1.1.0"
 
 
 def set_home(path):
@@ -19,7 +19,7 @@ def set_home(path):
     CONFIG = HOME / "config.json"
     STOP_FLAG = HOME / "stop"
     LOG = HOME / "daemon.log"
-    KILLED_MARK = HOME / "synclight_killed"  # 常駐プログラムがSyncLightを終了させた印（中身はパス）
+    KILLED_MARK = HOME / "synclight_killed"
 
 
 set_home(os.environ.get("CLAUDE_SYNCLIGHT_HOME", Path.home() / ".claude" / "synclight"))
@@ -27,12 +27,12 @@ MUTEX_NAME = "Local\\ClaudeSyncLightDaemon"
 SYNCLIGHT_EXE_NAME = "SyncLight.exe"
 
 DEFAULT_CONFIG = {
-    "lamps": 54,               # LEDの灯数
-    "takeover": False,         # True: Claude作業中はSyncLightを終了し、終わったら起動し直す
-    "done_seconds": 180,       # 完了(緑)を表示する秒数。その後は待機色
-    "synclight_exe": "",       # SyncLight.exe のパス（空なら終了時に記録したものを使う）
-    "enabled": True,           # False: Claude と連動しない（LED を消したままにする）
-    "night": {"enabled": False, "start": "23:00", "end": "07:00"},  # この時間帯は LED を消す
+    "lamps": 54,
+    "takeover": False,
+    "done_seconds": 180,
+    "synclight_exe": "",
+    "enabled": True,
+    "night": {"enabled": False, "start": "23:00", "end": "07:00"},
     "colors": {
         "working": [255, 90, 20],
         "waiting": [255, 200, 0],
@@ -54,7 +54,7 @@ k32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
 k32.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
 
 NO_WINDOW = 0x08000000
-DETACHED = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+DETACHED = 0x00000008 | 0x00000200
 
 
 def _number(v):
@@ -117,7 +117,7 @@ def night_now(cfg, when):
         return False
     if start < end:
         return start <= now < end
-    return now >= start or now < end  # 日付をまたぐ
+    return now >= start or now < end
 
 
 def load_config():
@@ -131,7 +131,7 @@ def load_config():
         return cfg
     n = _number(user.get("lamps"))
     if n is not None:
-        cfg["lamps"] = max(1, min(253, int(n)))  # 254 は消灯の区間の終わりに使う
+        cfg["lamps"] = max(1, min(253, int(n)))
     if isinstance(user.get("takeover"), bool):
         cfg["takeover"] = user["takeover"]
     n = _number(user.get("done_seconds"))
@@ -155,7 +155,7 @@ def load_config():
             c = _color(colors.get(k))
             if c is not None:
                 cfg["colors"][k] = c
-    for k, v in user.items():  # 知らないキー（debug など）はそのまま残す
+    for k, v in user.items():
         if k not in cfg:
             cfg[k] = v
     return cfg
@@ -173,7 +173,7 @@ def read_text_shared(path, limit=1 << 20):
     Python の open() は削除の共有を許さないため、読んでいる間にフックの
     os.replace が PermissionError になる（Issue #1）。
     """
-    h = k32.CreateFileW(str(path), 0x80000000, 0x7, None, 3, 0x80, None)  # GENERIC_READ, 共有 RWD, OPEN_EXISTING
+    h = k32.CreateFileW(str(path), 0x80000000, 0x7, None, 3, 0x80, None)
     if h == INVALID_HANDLE or h is None:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
@@ -225,7 +225,7 @@ def transcript_interrupted(transcript):
         except ValueError:
             continue
         if not isinstance(e, dict) or e.get("type") not in ("user", "assistant"):
-            continue  # 管理用の行は飛ばす
+            continue
         if e.get("type") == "user":
             content = (e.get("message") or {}).get("content")
             if isinstance(content, str):
@@ -236,7 +236,7 @@ def transcript_interrupted(transcript):
                 text = ""
             if text.startswith(INTERRUPT_MARK):
                 result = st.st_mtime
-        break  # 最後の発言だけを見る
+        break
     if len(_interrupt_cache) > 64:
         _interrupt_cache.clear()
     _interrupt_cache[key] = result
@@ -251,7 +251,7 @@ def save_config(cfg):
 
 
 def daemon_running():
-    h = k32.OpenMutexW(0x00100000, False, MUTEX_NAME)  # SYNCHRONIZE
+    h = k32.OpenMutexW(0x00100000, False, MUTEX_NAME)
     if h:
         k32.CloseHandle(h)
         return True
@@ -262,12 +262,11 @@ def acquire_daemon_mutex():
     """常駐プログラムの多重起動防止。取れなければ None。"""
     ctypes.set_last_error(0)
     h = k32.CreateMutexW(None, False, MUTEX_NAME)
-    if not h or ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+    if not h or ctypes.get_last_error() == 183:
         return None
     return h
 
 
-# ---------- SyncLight プロセス ----------
 class PROCESSENTRY32W(ctypes.Structure):
     _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
                 ("th32DefaultHeapID", ctypes.c_void_p), ("th32ModuleID", wt.DWORD),
@@ -281,7 +280,7 @@ k32.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
 
 
 def synclight_pids():
-    snap = k32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)
     pids = []
     try:
         e = PROCESSENTRY32W(); e.dwSize = ctypes.sizeof(e)
@@ -296,7 +295,7 @@ def synclight_pids():
 
 
 def process_path(pid):
-    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    h = k32.OpenProcess(0x1000, False, pid)
     if not h:
         return ""
     try:
@@ -319,7 +318,7 @@ def kill_synclight():
             subprocess.run(["taskkill", "/F", "/T", "/IM", SYNCLIGHT_EXE_NAME],
                            capture_output=True, creationflags=NO_WINDOW, timeout=10)
         except (OSError, subprocess.SubprocessError):
-            pass  # 管理者権限で動いている等。常駐側はSyncLightに譲る
+            pass
     return path
 
 
@@ -369,7 +368,6 @@ def launch_synclight(path):
         if not Path(p).exists():
             continue
         try:
-            # "--startup 1" はSyncLight自身の自動起動と同じ引数。ウィンドウを出さずトレイに常駐する
             subprocess.Popen([p, "--startup", "1"], cwd=str(Path(p).parent), creationflags=DETACHED,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, close_fds=True)

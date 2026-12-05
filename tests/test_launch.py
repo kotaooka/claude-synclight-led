@@ -18,7 +18,6 @@ class LaunchCommandTest(unittest.TestCase):
         self.assertIn("$env:" + H.CMD_ENV, script)
 
     def test_powershell_receives_the_exact_command_line(self):
-        # 実際の PowerShell で、環境変数の値がそのまま読めることを確かめる（起動はしない）
         args, env = H.daemon_launch(TRICKY)
         echo = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
                 "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Out.Write($env:" + H.CMD_ENV + ")"]

@@ -51,7 +51,6 @@ class InNightTest(unittest.TestCase):
         return {"enabled": True, "night": {"enabled": enabled, "start": start, "end": end}}
 
     def test_table(self):
-        # (開始, 終了, 時刻, 消灯か) を手で決めた表
         table = [
             ("23:00", "07:00", "22:59", False),
             ("23:00", "07:00", "23:00", True),
@@ -63,7 +62,7 @@ class InNightTest(unittest.TestCase):
             ("01:00", "05:30", "01:00", True),
             ("01:00", "05:30", "05:29", True),
             ("01:00", "05:30", "05:30", False),
-            ("08:00", "08:00", "08:00", False),  # 開始＝終了は消灯しない
+            ("08:00", "08:00", "08:00", False),
             ("08:00", "08:00", "20:00", False),
         ]
         for start, end, now, want in table:
@@ -91,7 +90,7 @@ class DaemonBlackoutTest(TempHomeTestCase):
             H.write_state(C.SESSIONS / "a.json", state)
             d.safe_step(now)
             self.assertEqual(d.dev.colors[-1], (0, 0, 0), state)
-            now += 4  # 同じ色でも 3 秒ごとに送り直す
+            now += 4
 
     def test_night_sends_black(self):
         n = dt.datetime.now()
@@ -99,7 +98,7 @@ class DaemonBlackoutTest(TempHomeTestCase):
         end = (n.replace(minute=0) + dt.timedelta(hours=2)).strftime("%H:%M")
         self.config(night={"enabled": True, "start": start, "end": end})
         d, w = make_daemon(self)
-        H.write_state(C.SESSIONS / "a.json", "working")  # 作業中は明滅しても黒にはならない
+        H.write_state(C.SESSIONS / "a.json", "working")
         d.safe_step(time.time())
         self.assertEqual(d.dev.colors, [(0, 0, 0)])
 
@@ -118,19 +117,18 @@ class DaemonBlackoutTest(TempHomeTestCase):
         d.safe_step(now)
         self.assertEqual(w.kills, 1)
         self.config(enabled=False, takeover=True)
-        d.safe_step(now + 6)  # 設定は 5 秒ごとに読み直す
+        d.safe_step(now + 6)
         self.assertEqual(len(w.launches), 1)
 
     def test_daemon_does_not_overwrite_settings_saved_meanwhile(self):
-        # 設定画面で保存した直後に SyncLight を終了させても、保存した設定を古い値で戻さない（レビューの指摘 2）
         self.config(takeover=True)
         d, w = make_daemon(self, running=True)
         now = time.time()
-        d.safe_step(now)  # ここで設定を読む。次に読み直すのは 5 秒後
+        d.safe_step(now)
         cfg = C.load_config()
         cfg["night"] = {"enabled": True, "start": "01:00", "end": "02:00"}
         cfg["colors"]["working"] = [1, 2, 3]
-        C.save_config(cfg)  # 常駐プログラムはまだ読み直していない
+        C.save_config(cfg)
         H.write_state(C.SESSIONS / "a.json", "working")
         d.safe_step(now + 1)
         self.assertEqual(w.kills, 1)
@@ -144,26 +142,25 @@ class DaemonBlackoutTest(TempHomeTestCase):
         return make_daemon(self, running=running)
 
     def test_night_with_takeover_closes_synclight_even_when_idle(self):
-        # 夜は SyncLight アプリも止めて真っ暗にする（ユーザーの手元で、アプリが光ったままだった）
         d, w = self.night_daemon()
         H.write_state(C.SESSIONS / "a.json", "idle")
         night = dt.datetime(2026, 12, 3, 23, 30).timestamp()
         d.safe_step(night)
         self.assertEqual(w.kills, 1)
         self.assertEqual(d.dev.colors[-1], (0, 0, 0))
-        for i in range(1, 5):  # 夜の間は起動し直さない
+        for i in range(1, 5):
             d.safe_step(night + i * 600)
         self.assertEqual(w.launches, [])
         morning = dt.datetime(2026, 12, 4, 7, 0).timestamp()
-        d.safe_step(morning)  # 終了時刻になったら起動し直す
+        d.safe_step(morning)
         self.assertEqual(len(w.launches), 1)
 
     def test_night_keeps_daemon_alive_until_morning(self):
         d, w = self.night_daemon()
         night = dt.datetime(2026, 12, 3, 23, 30).timestamp()
-        d.safe_step(night)  # セッションが無くても、動いている間に夜になればアプリを止める
+        d.safe_step(night)
         self.assertEqual(w.kills, 1)
-        self.assertIsNotNone(d.safe_step(night + D.EXIT_AFTER_OFF + 1))  # 朝に起動し直すまで終わらない
+        self.assertIsNotNone(d.safe_step(night + D.EXIT_AFTER_OFF + 1))
         morning = dt.datetime(2026, 12, 4, 7, 0).timestamp()
         d.safe_step(morning)
         self.assertEqual(len(w.launches), 1)

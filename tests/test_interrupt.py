@@ -50,7 +50,6 @@ class InterruptTest(TempHomeTestCase):
         self.assertIsNone(D.interrupted_at(str(p), since=time.time() - 60))
 
     def test_transcript_older_than_last_hook_is_not_interrupt(self):
-        # 新しいプロンプトを送った直後：フックが先に書き、記録はまだ前の中断で終わっている
         p = self.transcript([user_text("[Request interrupted by user]")], mtime=time.time() - 10)
         self.assertIsNone(D.interrupted_at(str(p), since=time.time() - 5))
 
@@ -65,7 +64,6 @@ class InterruptTest(TempHomeTestCase):
         r = D.resolve_interrupt(s)
         self.assertEqual(r["state"], "done")
         self.assertEqual(D.overall_state([r], now, {"done_seconds": 180}), "done")
-        # 作業中でないセッションはそのまま
         idle = {"state": "idle", "ts": now, "transcript": str(p)}
         self.assertIs(D.resolve_interrupt(idle), idle)
 

@@ -18,7 +18,6 @@ class VersionTest(unittest.TestCase):
         self.assertEqual(out.stdout.decode("ascii").strip(), "claude-synclight-led v" + C.VERSION)
 
     def test_release_workflow_reads_the_same_place(self):
-        # release.yml が slcommon.py の VERSION 行から番号を取り出せること
         line = next(l for l in (ROOT / "slcommon.py").read_text(encoding="utf-8").splitlines()
                     if l.startswith("VERSION"))
         self.assertEqual(re.sub(r'^VERSION[ ]*=[ ]*"([^"]*)".*', r"\1", line), C.VERSION)

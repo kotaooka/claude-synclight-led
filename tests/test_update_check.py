@@ -45,7 +45,7 @@ class CheckUpdateTest(unittest.TestCase):
 
     def test_link_falls_back_to_releases_page(self):
         kind, text, url = self.check("1.1.0", {"tag_name": "v1.2.0", "html_url": "https://example.com/x"})
-        self.assertEqual(url, S.REPO + "/releases")  # GitHub のページ以外は開かない
+        self.assertEqual(url, S.REPO + "/releases")
 
 
 if __name__ == "__main__":

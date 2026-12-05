@@ -24,7 +24,7 @@ class FormTest(TempHomeTestCase):
         self.assertEqual(new["synclight_exe"], r"C:\SL\SyncLight.exe")
         self.assertIs(new["debug"], True)
         self.assertIs(new["enabled"], False)
-        self.assertIs(cfg["enabled"], True)  # 元の設定は変えない
+        self.assertIs(cfg["enabled"], True)
 
     def test_values_are_written_and_read_back(self):
         cfg = C.load_config()
@@ -48,7 +48,6 @@ class FormTest(TempHomeTestCase):
                 S.apply_form(cfg, form)
 
     def test_values_load_config_accepts_round_trip_unchanged(self):
-        # 画面を開いて何も変えずに閉じても「保存しますか？」と聞かない（レビューの指摘 1）
         C.CONFIG.write_text(json.dumps({"done_seconds": 0.5, "night": {"start": "23:15"}}), encoding="utf-8")
         cfg = C.load_config()
         self.assertFalse(S.has_changes(cfg, S.form_values(cfg)))
@@ -59,7 +58,7 @@ class FormTest(TempHomeTestCase):
         form["lamps"] = "60"
         self.assertTrue(S.has_changes(cfg, form))
         form["lamps"] = "abc"
-        self.assertTrue(S.has_changes(cfg, form))  # 読めない値も「変更あり」として保存時に知らせる
+        self.assertTrue(S.has_changes(cfg, form))
 
     def test_time_choices_include_off_grid_value(self):
         self.assertEqual(S.time_choices("23:15")[:2], ["00:00", "00:30"])
@@ -96,7 +95,7 @@ class WakeDaemonTest(TempHomeTestCase):
 
         def boom():
             raise OSError("no powershell")
-        S.wake_daemon(time.time(), start=boom)  # 例外で保存を止めない
+        S.wake_daemon(time.time(), start=boom)
 
 
 class StatusTest(unittest.TestCase):

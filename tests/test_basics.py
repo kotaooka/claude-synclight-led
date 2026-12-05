@@ -11,7 +11,6 @@ CFG = {"done_seconds": 180}
 
 class PacketTest(unittest.TestCase):
     def test_section_packet_layout_and_checksum(self):
-        # 期待値は README のプロトコルの説明から手で組み立てたもの
         pkt = L.build_section_packet([(1, 255, 0, 0, 54), (55, 0, 0, 0, 254)], seq=7)
         expected = bytearray(b"RB") + bytes([16, 7, 0x86, 1, 255, 0, 0, 54, 55, 0, 0, 0, 254, 0])
         expected[-1] = sum(expected) % 256

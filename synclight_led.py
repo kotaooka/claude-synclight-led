@@ -15,17 +15,16 @@ import os
 import sys
 
 VID, PID = 0x1A86, 0xFE07
-LAMPS_DEFAULT = int(os.environ.get("SYNCLIGHT_LAMPS", "54"))  # LEDの灯数
+LAMPS_DEFAULT = int(os.environ.get("SYNCLIGHT_LAMPS", "54"))
 
 STATES = {
-    "working": (255, 90, 20),    # Claudeオレンジ: 作業中
-    "waiting": (255, 200, 0),    # 黄: 許可・入力待ち
-    "done":    (0, 200, 60),     # 緑: 応答完了
-    "idle":    (0, 0, 40),       # うす青: 待機
+    "working": (255, 90, 20),
+    "waiting": (255, 200, 0),
+    "done":    (0, 200, 60),
+    "idle":    (0, 0, 40),
     "off":     (0, 0, 0),
 }
 
-# ---------- Windows HID 列挙 ----------
 setupapi = ctypes.WinDLL("setupapi", use_last_error=True)
 hid = ctypes.WinDLL("hid", use_last_error=True)
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -60,8 +59,8 @@ k32.CloseHandle.argtypes = [wt.HANDLE]
 hid.HidD_GetPreparsedData.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_void_p)]
 hid.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
 hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.POINTER(HIDP_CAPS)]
-hid.HidD_GetPreparsedData.restype = ctypes.c_ubyte  # BOOLEAN（Issue #10）
-hid.HidP_GetCaps.restype = ctypes.c_long            # NTSTATUS
+hid.HidD_GetPreparsedData.restype = ctypes.c_ubyte
+hid.HidP_GetCaps.restype = ctypes.c_long
 HIDP_STATUS_SUCCESS = 0x00110000
 
 INVALID_HANDLE = wt.HANDLE(-1).value
@@ -70,7 +69,7 @@ INVALID_HANDLE = wt.HANDLE(-1).value
 def find_device_path():
     g = GUID()
     hid.HidD_GetHidGuid(ctypes.byref(g))
-    h = setupapi.SetupDiGetClassDevsW(ctypes.byref(g), None, None, 0x12)  # PRESENT|DEVICEINTERFACE
+    h = setupapi.SetupDiGetClassDevsW(ctypes.byref(g), None, None, 0x12)
     key = f"vid_{VID:04x}&pid_{PID:04x}&mi_00"
     try:
         i = 0
@@ -118,7 +117,7 @@ class Device:
         path = find_device_path()
         if not path:
             raise RuntimeError("SyncLight LED (1A86:FE07) が見つかりません")
-        fh = k32.CreateFileW(path, 0xC0000000, 0x3, None, 3, 0, None)  # RW, share RW, OPEN_EXISTING
+        fh = k32.CreateFileW(path, 0xC0000000, 0x3, None, 3, 0, None)
         if fh == INVALID_HANDLE:
             raise ctypes.WinError(ctypes.get_last_error())
         pp = ctypes.c_void_p(); caps = HIDP_CAPS()
@@ -145,7 +144,7 @@ class Device:
                 if not k32.WriteFile(self.fh, report, len(report), ctypes.byref(written), None):
                     raise ctypes.WinError(ctypes.get_last_error())
         except OSError:
-            self.close()  # 抜き差し等。次回に開き直す
+            self.close()
             raise
 
     def sections(self, sections):
@@ -186,7 +185,7 @@ def main():
     lamps = int(sys.argv[2]) if len(sys.argv) > 2 else LAMPS_DEFAULT
     try:
         set_color(parse(sys.argv[1]), lamps)
-    except Exception as e:  # フックの失敗でClaudeを止めない
+    except Exception as e:
         print(f"synclight_led: {e}", file=sys.stderr)
     return 0
 
