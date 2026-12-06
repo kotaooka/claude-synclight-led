@@ -1,10 +1,28 @@
-# claude-synclight-led
+<div align="center">
 
-[日本語](README.md) · [Project page](https://kotaooka.github.io/claude-synclight-led/en/)
+<h1>claude-synclight-led</h1>
 
-Show the status of [Claude Code](https://claude.com/claude-code) on a Robobloq [**SyncLight**](https://quiklight.robobloq.com/sync-lights) LED strip (e.g. a monitor backlight).
+<p><b>Show the status of <a href="https://claude.com/claude-code">Claude Code</a> on a Robobloq <a href="https://quiklight.robobloq.com/sync-lights">SyncLight</a> LED strip (e.g. a monitor backlight).</b></p>
 
-<p align="center"><img src="docs/led-states.en.svg" width="720" alt="Illustration of a monitor backlight: orange breathing while working, yellow blinking while waiting for permission, and green for 3 minutes when done"></p>
+<p>
+<a href="https://kotaooka.github.io/claude-synclight-led/en/"><b>Project page</b></a> ·
+<a href="#install"><b>Install</b></a> ·
+<a href="#how-it-works"><b>How it works</b></a> ·
+<a href="README.md"><b>日本語</b></a>
+</p>
+
+<p>
+<a href="https://github.com/kotaooka/claude-synclight-led/releases/latest"><img src="https://img.shields.io/github/v/release/kotaooka/claude-synclight-led?style=flat&color=E8833A" alt="Release"></a>
+<a href="https://github.com/kotaooka/claude-synclight-led/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kotaooka/claude-synclight-led/ci.yml?branch=main&style=flat&label=ci" alt="ci"></a>
+<img src="https://img.shields.io/badge/Windows-USB%20HID-E8833A?style=flat" alt="Windows USB HID">
+<a href="LICENSE"><img src="https://img.shields.io/github/license/kotaooka/claude-synclight-led?style=flat&color=E8833A" alt="License"></a>
+</p>
+
+<p>
+<img src="docs/led-states.en.svg" width="720" alt="Illustration of a monitor backlight: orange breathing while working, yellow blinking while waiting for permission, and green for 3 minutes when done">
+</p>
+
+</div>
 
 | Claude Code status | LED |
 |---|---|
