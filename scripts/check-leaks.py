@@ -20,17 +20,22 @@ PII_PATTERNS = [
     ("メールアドレス", re.compile(r"(?<![\w.])(?!(?:this|super|return|break|continue)@)[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")),
     ("電話番号", re.compile(r"(?<![\d.\-])(?:0\d{1,4}-\d{1,4}-\d{3,4}|0[789]0-?\d{4}-?\d{4})(?![\d\-])")),
     ("プライベート IP アドレス", re.compile(r"(?<![\d.])(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})(?![\d.])")),
-    ("ユーザー名を含むパス", re.compile(r"(?i)(?:[A-Z]\\?:\\{1,2}Users\\{1,2}(?!Public\b|Default\b|%|\$|<|\{)[^\\/\s\"'<>]+|/Users/(?!Shared\b|\$|<|\{|\*)[^/\s\"'<>]+|/home/(?!runner\b|user\b|\$|<|\{|\*)[^/\s\"'<>]+)")),
+    ("ユーザー名を含むパス", re.compile(r"(?i)(?:[A-Z]\\?:\\{1,2}Users\\{1,2}(?!Public\b|Default\b|%|\$|<|\{|\()[^\\/\s\"'<>]+|(?:(?<![\w.\-])|(?<=(?<![\w.\-])/[a-z])|(?<=/mnt/[a-z]))/Users/(?!Shared\b|\$|<|\{|\*|\()[^/\s\"'<>]+|(?<![\w.\-])/home/(?!runner\b|user\b|web_user\b|\$|<|\{|\*|\()[^/\s\"'<>]+)")),
 ]
 
 SERIAL_CONTEXT = re.compile(r"(?i)\badb\b|\busb\b|serial|シリアル|製造番号|端末番号")
+SERIAL_WINDOW = 60
 SERIAL_TOKEN = re.compile(r"(?<![\w.\-])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{8,20}(?![\w.\-])")
 
-EMAIL_OK = re.compile(r"(?i)@(?:users\.noreply\.github\.com|example\.(?:com|org|net)|[A-Za-z0-9.\-]+\.example|localhost)$|noreply@|no-reply@")
+EMAIL_OK = re.compile(r"(?i)@(?:users\.noreply\.github\.com|example\.(?:com|org|net)|[A-Za-z0-9.\-]+\.example|localhost)$|noreply@|no-reply@|^git@")
+
+CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f]")
+
+SELF_FILES = {"check-leaks.py", ".leaks-allow"}
 
 SENSITIVE_FILES = [
     ("環境変数ファイル", ["*.env", ".env", ".env.*"], [".env.example", ".env.sample", ".env.template", ".dev.vars.example"]),
-    ("署名鍵・証明書", ["*.jks", "*.keystore", "*.p12", "*.pfx", "id_rsa", "id_ed25519"], []),
+    ("署名鍵・証明書", ["*.jks", "*.keystore", "*.p12", "*.pfx", "id_rsa", "id_ed25519"], ["debug.keystore"]),
     ("ローカル設定（ユーザー名や SDK のパスを含みやすい）", ["local.properties", "CLAUDE.local.md", ".claude/settings.local.json"], []),
     ("認証情報のファイル", ["credentials.json", "*service-account*.json", "keystore.properties"], []),
 ]
@@ -40,8 +45,11 @@ PII_SKIP_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "gradle.lo
 BINARY_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip", ".jar", ".apk", ".aab", ".woff", ".woff2", ".ttf", ".otf", ".mp3", ".mp4", ".skill", ".msi", ".exe", ".dll", ".so", ".class"}
 
 
-def git(args, cwd):
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, errors="replace").stdout
+def git(args, cwd, check=False):
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, errors="replace")
+    if check and r.returncode != 0:
+        raise RuntimeError(f"git {args[0]} が失敗しました: {r.stderr.strip()}")
+    return r.stdout
 
 
 def load_allow(root):
@@ -66,16 +74,30 @@ def phone_like(hit):
 
 
 def scan_line(text, where, rules, findings, pii=True):
+    spans = []
     for name, pat in SECRET_PATTERNS:
         for m in pat.finditer(text):
+            if any(m.start() < e and s < m.end() for s, e in spans):
+                continue
+            spans.append(m.span())
             hit = m.group(0)
             if not allowed(f"{where} {hit}", rules):
                 findings.append(("FAIL", name, where, mask(hit)))
+    c = CONTROL_CHARS.search(text)
+    if c and not allowed(f"{where} 制御文字", rules):
+        findings.append(("WARN", "制御文字", where, f"U+{ord(c.group(0)):04X}（{c.start() + 1} 文字目）"))
     if not pii:
         return
-    if SERIAL_CONTEXT.search(text):
-        for m in SERIAL_TOKEN.finditer(text):
+    serials = set()
+    for ctx in SERIAL_CONTEXT.finditer(text):
+        lo = max(0, ctx.start() - SERIAL_WINDOW)
+        for m in SERIAL_TOKEN.finditer(text, lo):
+            if m.start() > ctx.end() + SERIAL_WINDOW:
+                break
             hit = m.group(0)
+            if hit in serials:
+                continue
+            serials.add(hit)
             if not allowed(f"{where} {hit}", rules):
                 findings.append(("WARN", "端末のシリアル番号の疑い", where, hit))
     for name, pat in PII_PATTERNS:
@@ -96,7 +118,7 @@ def mask(value):
 
 
 def scan_files(root, rules, findings):
-    files = [f for f in git(["ls-files", "-z"], root).split("\0") if f]
+    files = [f for f in git(["ls-files", "-z"], root, check=True).split("\0") if f]
     for rel in files:
         name = Path(rel).name
         for label, patterns, exceptions in SENSITIVE_FILES:
@@ -105,6 +127,10 @@ def scan_files(root, rules, findings):
             if any(fnmatch.fnmatch(name, p) or fnmatch.fnmatch(rel, p) for p in patterns):
                 if not allowed(rel, rules):
                     findings.append(("FAIL", label, rel, "リポジトリに入っている"))
+        if name == "debug.keystore" and not allowed(rel, rules):
+            findings.append(("WARN", "Android のデバッグ用の鍵", rel, "本番の署名に使っていないか確かめる"))
+        if name in SELF_FILES:
+            continue
         if Path(rel).suffix.lower() in BINARY_EXT:
             continue
         path = root / rel
@@ -126,7 +152,7 @@ def scan_files(root, rules, findings):
 
 
 def scan_history(root, rules, findings):
-    out = git(["log", "--all", "-p", "--no-color", "--unified=0", "--format=commit %h"], root)
+    out = git(["log", "--all", "-p", "--no-color", "--unified=0", "--format=commit %h"], root, check=True)
     commit = "?"
     current = "?"
     lineno = 0
@@ -140,7 +166,7 @@ def scan_history(root, rules, findings):
         elif line.startswith("@@"):
             m = hunk.match(line)
             lineno = int(m.group(1)) if m else 0
-        elif line.startswith("+") and Path(current).suffix.lower() not in BINARY_EXT:
+        elif line.startswith("+") and Path(current).suffix.lower() not in BINARY_EXT and Path(current).name not in SELF_FILES:
             scan_line(line[1:], f"{commit} {current}:{lineno}", rules, found, pii=Path(current).name not in PII_SKIP_FILES)
             lineno += 1
     seen = {(f[1], f[3]) for f in findings}
@@ -152,6 +178,9 @@ def scan_history(root, rules, findings):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="秘密情報・個人情報の漏れを探す")
     ap.add_argument("root", nargs="?", default=".")
     ap.add_argument("--history", action="store_true", help="過去のコミットの追加行も調べる")
@@ -180,4 +209,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:
+        print(f"検査を最後まで実行できませんでした: {type(e).__name__}: {e}", file=sys.stderr)
+        sys.exit(2)
