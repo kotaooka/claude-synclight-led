@@ -1,0 +1,107 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "docs/index.html"
+        ],
+        "createdAt": "2026-12-02T13:27:02.585Z",
+        "reason": "Claude judgment: page is for an LED backlight tool; colored glow literally depicts the product's light output"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "docs/en/index.html"
+        ],
+        "createdAt": "2026-12-02T13:33:20.085Z",
+        "reason": "Claude judgment: English copy of docs/index.html; glow depicts the LED backlight product"
+      },
+      {
+        "rule": "hero-eyebrow-chip",
+        "value": "*",
+        "files": [
+          "docs/index.html"
+        ],
+        "createdAt": "2026-12-02T13:33:20.164Z",
+        "reason": "Claude judgment: matches section labels of the reference site the user asked to follow (4gray.github.io/iptvnator/features)"
+      },
+      {
+        "rule": "kicker-above-heading",
+        "value": "*",
+        "files": [
+          "docs/index.html"
+        ],
+        "createdAt": "2026-12-02T13:33:20.249Z",
+        "reason": "Claude judgment: matches section labels of the reference site the user asked to follow (4gray.github.io/iptvnator/features)"
+      },
+      {
+        "rule": "hero-eyebrow-chip",
+        "value": "*",
+        "files": [
+          "docs/en/index.html"
+        ],
+        "createdAt": "2026-12-02T13:33:20.330Z",
+        "reason": "Claude judgment: matches section labels of the reference site the user asked to follow (4gray.github.io/iptvnator/features)"
+      },
+      {
+        "rule": "kicker-above-heading",
+        "value": "*",
+        "files": [
+          "docs/en/index.html"
+        ],
+        "createdAt": "2026-12-02T13:33:20.454Z",
+        "reason": "Claude judgment: matches section labels of the reference site the user asked to follow (4gray.github.io/iptvnator/features)"
+      },
+      {
+        "rule": "icon-tile-stack",
+        "value": "*",
+        "files": [
+          "docs/index.html"
+        ],
+        "createdAt": "2026-12-02T13:33:32.357Z",
+        "reason": "Claude judgment: false positive; :has() CSS places icon beside h3 (verified in browser)"
+      },
+      {
+        "rule": "icon-tile-stack",
+        "value": "*",
+        "files": [
+          "docs/en/index.html"
+        ],
+        "createdAt": "2026-12-02T13:33:32.449Z",
+        "reason": "Claude judgment: false positive; :has() CSS places icon beside h3 (verified in browser)"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "docs/_page.html"
+        ],
+        "createdAt": "2026-12-02T13:39:40.393Z",
+        "reason": "Claude judgment: template for docs/index.html; glow depicts the LED backlight product"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "docs/_og.html"
+        ],
+        "createdAt": "2026-12-02T13:58:35.577Z",
+        "reason": "Claude judgment: share image for the LED backlight tool; glow depicts the product"
+      },
+      {
+        "rule": "radial-spotlight-glow",
+        "value": "*",
+        "files": [
+          "docs/_og.html"
+        ],
+        "createdAt": "2026-12-02T13:59:41.946Z",
+        "reason": "Claude judgment: the orange radial behind the monitor is the backlight spilling onto the wall, the product itself"
+      }
+    ]
+  }
+}
