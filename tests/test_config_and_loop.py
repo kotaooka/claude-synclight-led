@@ -228,5 +228,42 @@ class KillTimingTest(TempHomeTestCase):
         self.assertEqual(w.kills, 2)
 
 
+class LeftoverMarkTest(TempHomeTestCase):
+    """SyncLight がすでに動いていれば、印が残っていても二重に起動しないこと（二重起動するとウィンドウが出る）。"""
+
+    def setUp(self):
+        super().setUp()
+        C.CONFIG.write_text(json.dumps({"takeover": True}), encoding="utf-8")
+        C.KILLED_MARK.write_text(r"C:\SyncLight\SyncLight.exe", encoding="utf-8")
+
+    def test_running_synclight_is_not_launched_again(self):
+        d, w = make_daemon(self, running=True)
+        H.write_state(C.SESSIONS / "a.json", "idle")
+        d.safe_step(time.time())
+        self.assertEqual(w.launches, [])
+        self.assertEqual(w.kills, 0)
+        self.assertFalse(C.KILLED_MARK.exists())
+        self.assertEqual(d.killed_path, "")
+
+    def test_stopped_synclight_is_launched(self):
+        d, w = make_daemon(self, running=False)
+        H.write_state(C.SESSIONS / "a.json", "idle")
+        d.safe_step(time.time())
+        self.assertEqual(len(w.launches), 1)
+        self.assertFalse(C.KILLED_MARK.exists())
+
+    def test_shutdown_does_not_launch_running_synclight(self):
+        d, w = make_daemon(self, running=True)
+        d.shutdown()
+        self.assertEqual(w.launches, [])
+        self.assertFalse(C.KILLED_MARK.exists())
+
+    def test_shutdown_launches_stopped_synclight(self):
+        d, w = make_daemon(self, running=False)
+        d.shutdown()
+        self.assertEqual(len(w.launches), 1)
+        self.assertFalse(C.KILLED_MARK.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
