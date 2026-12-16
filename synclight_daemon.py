@@ -181,10 +181,7 @@ class Daemon:
             self.last_rgb = None
         if self.killed_path and not active and not night:
             self.dev.close()
-            ok, info = C.launch_synclight(self.cfg.get("synclight_exe") or self.killed_path)
-            log(f"SyncLightを再起動: {info}" if ok else f"SyncLightを起動できませんでした: {info}")
-            self.killed_path = ""
-            C.KILLED_MARK.unlink(missing_ok=True)
+            self.restore_synclight()
 
         if C.synclight_running():
             self.dev.close()
@@ -208,6 +205,19 @@ class Daemon:
         if night:
             return 1.0
         return 1 / FPS if active and state in ("working", "waiting") else 0.25
+
+    def restore_synclight(self):
+        """終了させた SyncLight を起動し直し、印を消す。すでに動いていれば起動しない。
+
+        SyncLight は二重に起動されると、--startup を付けていてもウィンドウを前面に出す。
+        """
+        if C.synclight_running():
+            log("SyncLightはすでに起動しているため、再起動しません")
+        else:
+            ok, info = C.launch_synclight(self.cfg.get("synclight_exe") or self.killed_path)
+            log(f"SyncLightを再起動: {info}" if ok else f"SyncLightを起動できませんでした: {info}")
+        self.killed_path = ""
+        C.KILLED_MARK.unlink(missing_ok=True)
 
     def safe_step(self, now):
         """想定外の例外でも落ちずに記録して続ける（Issue #3）。同じエラーは 1 分に 1 回だけ記録する。"""
@@ -248,9 +258,7 @@ class Daemon:
                 pass
             self.dev.close()
         if self.killed_path:
-            ok, info = C.launch_synclight(self.cfg.get("synclight_exe") or self.killed_path)
-            log(f"SyncLightを再起動: {info}" if ok else f"SyncLightを起動できませんでした: {info}")
-            C.KILLED_MARK.unlink(missing_ok=True)
+            self.restore_synclight()
 
 
 def main():
